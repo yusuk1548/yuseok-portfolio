@@ -744,189 +744,408 @@
       word-break: keep-all;
     }
 
-    /* Section 3: Selected Web Apps Grid */
+    /* Section 3: Apple Highlights 3D iPhone Web Apps Showcase */
+    .highlights-header {
+      display: grid;
+      grid-template-columns: minmax(170px, 240px) 1fr;
+      gap: 20px 56px;
+      align-items: end;
+      margin-bottom: 32px;
+    }
+
+    .highlights-header .section-kicker {
+      position: static;
+    }
+
     .projects-intro {
       font-size: 15px;
       color: var(--text-secondary);
-      margin-bottom: 28px;
-      line-height: 1.7;
+      line-height: 1.72;
       word-break: keep-all;
+      margin: 0;
     }
 
-    .projects-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 22px;
-    }
-
-    .project-card {
-      appearance: none;
-      text-align: left;
+    .highlights-viewport {
+      position: relative;
       width: 100%;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 20px;
+      overflow: hidden;
+      padding: 6px 0 14px;
+    }
+
+    .highlights-stage-row {
+      display: grid;
+      grid-template-columns: 72px minmax(0, 1fr) 72px;
+      gap: 18px;
+      align-items: stretch;
+      margin: 0 -28px;
+    }
+
+    .hl-peek-card {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 28px;
+      background: #0d1016;
+      color: rgba(244, 247, 252, 0.72);
+      position: relative;
       overflow: hidden;
       cursor: pointer;
       display: flex;
       flex-direction: column;
-      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.3s ease, box-shadow 0.35s ease, background-color var(--theme-transition);
-    }
-
-    .project-card:hover {
-      transform: translateY(-5px);
-      border-color: var(--border-strong);
-      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.08);
-    }
-
-    .project-visual {
-      position: relative;
-      height: 176px;
-      padding: 20px 22px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      overflow: hidden;
-      border-bottom: 1px solid var(--border);
-    }
-
-    .project-visual.theme-hub {
-      background: linear-gradient(135deg, #0f1f38 0%, #1d3c63 55%, #376191 100%);
-      color: #f4f8ff;
-    }
-
-    .project-visual.theme-vent {
-      background: linear-gradient(135deg, #16242b 0%, #244554 55%, #447285 100%);
-      color: #f2f9fc;
-    }
-
-    .project-visual.theme-kiha {
-      background: linear-gradient(135deg, #1c1d26 0%, #2e344d 55%, #4b5678 100%);
-      color: #f4f5fa;
-    }
-
-    .project-visual.theme-sif {
-      background: linear-gradient(135deg, #1d1a24 0%, #372d4a 55%, #5b4c75 100%);
-      color: #f8f5fc;
-    }
-
-    .pv-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 10.5px;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      opacity: 0.82;
-    }
-
-    .pv-status {
-      padding: 3px 9px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.15);
-      backdrop-filter: blur(6px);
-      font-size: 10px;
-      letter-spacing: 0.08em;
-    }
-
-    .pv-mockup {
-      display: flex;
-      align-items: flex-end;
-      justify-content: space-between;
-      gap: 12px;
-    }
-
-    .pv-brand {
-      font-size: 22px;
-      font-weight: 700;
-      letter-spacing: -0.03em;
-      line-height: 1.15;
-    }
-
-    .pv-domain {
-      margin-top: 4px;
-      font-size: 11px;
-      opacity: 0.72;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    }
-
-    .pv-icon {
-      width: 44px;
-      height: 44px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.13);
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      display: flex;
       align-items: center;
       justify-content: center;
-      flex-shrink: 0;
+      gap: 12px;
+      padding: 16px 8px;
+      opacity: 0.62;
+      transform: scale(0.955);
+      transition: opacity 0.35s ease, transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.3s ease;
     }
 
-    .pv-icon svg {
-      width: 22px;
-      height: 22px;
+    .hl-peek-card:hover {
+      opacity: 0.92;
+      transform: scale(0.978);
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+
+    .hl-peek-glow {
+      position: absolute;
+      inset: 0;
+      opacity: 0.45;
+      pointer-events: none;
+      transition: background 0.65s ease;
+    }
+
+    .hl-peek-chevron {
+      position: relative;
+      z-index: 2;
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.10);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(8px);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #f4f7fc;
+    }
+
+    .hl-peek-chevron svg {
+      width: 16px;
+      height: 16px;
       stroke: currentColor;
       fill: none;
-      stroke-width: 1.7;
+      stroke-width: 2;
       stroke-linecap: round;
       stroke-linejoin: round;
     }
 
-    .project-body {
-      padding: 22px 24px 24px;
+    .hl-peek-label {
+      position: relative;
+      z-index: 2;
+      writing-mode: vertical-rl;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(240, 245, 255, 0.68);
+      white-space: nowrap;
+      max-height: 180px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .hl-main-card {
+      position: relative;
+      border-radius: 28px;
+      background: #0b0d12;
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      box-shadow: 0 28px 72px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      overflow: hidden;
       display: flex;
       flex-direction: column;
-      flex: 1;
+      align-items: center;
+      padding: 40px clamp(20px, 4vw, 48px) 0;
+      min-height: 640px;
+      touch-action: pan-y;
+    }
+
+    .hl-ambient-glow {
+      position: absolute;
+      inset: -15%;
+      pointer-events: none;
+      z-index: 0;
+      background: radial-gradient(circle at 50% 62%, var(--hl-glow-a, rgba(38, 92, 178, 0.42)) 0%, var(--hl-glow-b, rgba(15, 31, 56, 0.18)) 42%, rgba(11, 13, 18, 0) 74%);
+      transition: opacity 0.6s ease;
+    }
+
+    .hl-copy-block {
+      position: relative;
+      z-index: 5;
+      text-align: center;
+      max-width: 660px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
       gap: 12px;
+      transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: opacity, transform;
     }
 
-    .project-title {
-      font-size: 17.5px;
+    .hl-copy-block.is-fading {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+
+    .hl-kicker-row {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .hl-kicker {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(226, 236, 252, 0.78);
+    }
+
+    .hl-status-pill {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      color: #f4f8ff;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(8px);
+    }
+
+    .hl-title {
+      font-size: clamp(22px, 2.75vw, 34px);
       font-weight: 700;
-      letter-spacing: -0.02em;
-      color: var(--text);
-    }
-
-    .project-summary {
-      font-size: 14px;
-      line-height: 1.65;
-      color: var(--text-secondary);
+      letter-spacing: -0.03em;
+      line-height: 1.24;
+      color: #f7f9fc;
       word-break: keep-all;
-      flex: 1;
     }
 
-    .project-footer {
+    .hl-summary {
+      font-size: clamp(13.5px, 1.2vw, 15.5px);
+      line-height: 1.65;
+      color: rgba(226, 232, 244, 0.76);
+      max-width: 580px;
+      word-break: keep-all;
+    }
+
+    .hl-actions {
       margin-top: 6px;
-      padding-top: 14px;
-      border-top: 1px solid var(--border);
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      justify-content: center;
+      flex-wrap: wrap;
       gap: 10px;
     }
 
-    .project-tags {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-
-    .project-tag {
-      font-size: 11px;
-      color: var(--muted);
-      background: var(--pill-bg);
-      padding: 3px 8px;
-      border-radius: 6px;
-    }
-
-    .project-cta {
-      font-size: 12px;
+    .hl-btn-primary {
+      appearance: none;
+      border: none;
+      background: #f6f8fc;
+      color: #111318;
+      border-radius: 999px;
+      padding: 11px 22px;
+      font-size: 13px;
       font-weight: 600;
-      color: var(--text);
-      white-space: nowrap;
+      text-decoration: none;
+      cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: 6px;
+      transition: transform 0.22s ease, opacity 0.22s ease, box-shadow 0.22s ease;
+    }
+
+    .hl-btn-primary:hover {
+      transform: translateY(-1px);
+      opacity: 0.94;
+      box-shadow: 0 10px 26px rgba(255, 255, 255, 0.16);
+    }
+
+    .hl-btn-secondary {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.08);
+      color: #f3f6fc;
+      backdrop-filter: blur(10px);
+      border-radius: 999px;
+      padding: 10.5px 20px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 0.22s ease, border-color 0.22s ease, transform 0.22s ease;
+    }
+
+    .hl-btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.16);
+      border-color: rgba(255, 255, 255, 0.36);
+      transform: translateY(-1px);
+    }
+
+    /* Dedicated 3D iPhone Stage inside Showcase Card */
+    .hl-phone-stage {
+      position: relative;
+      z-index: 4;
+      width: 100%;
+      height: 410px;
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #iphone-webgl-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: pointer;
+    }
+
+    .hl-phone-hint {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translate(-50%, 8px);
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      color: #f4f7fc;
+      background: rgba(15, 19, 28, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      pointer-events: none;
+      opacity: 0;
+      white-space: nowrap;
+      transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .hl-phone-stage.is-phone-hover .hl-phone-hint {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    /* Apple Frosted-Glass Pill Control Bar (Dots + Progress Gauge + Play/Pause) */
+    .hl-controls {
+      margin-top: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    .hl-dots-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      height: 44px;
+      padding: 0 20px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--surface) 78%, transparent);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+      transition: background-color var(--theme-transition), border-color var(--theme-transition);
+    }
+
+    .hl-dot-btn {
+      appearance: none;
+      border: none;
+      background: color-mix(in srgb, var(--text) 24%, transparent);
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      padding: 0;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      transition: width 0.42s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease;
+    }
+
+    .hl-dot-btn:hover {
+      background: color-mix(in srgb, var(--text) 46%, transparent);
+    }
+
+    .hl-dot-btn.is-active {
+      width: 48px;
+      background: color-mix(in srgb, var(--text) 20%, transparent);
+    }
+
+    .hl-dot-fill {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: var(--text);
+      transform-origin: left center;
+      transform: scaleX(0);
+      will-change: transform;
+    }
+
+    .hl-play-btn {
+      appearance: none;
+      width: 44px;
+      height: 44px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: color-mix(in srgb, var(--surface) 78%, transparent);
+      color: var(--text);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.2s ease, background-color var(--theme-transition), border-color var(--theme-transition), color var(--theme-transition);
+    }
+
+    .hl-play-btn:hover {
+      transform: scale(1.05);
+      background: var(--pill-hover);
+    }
+
+    .hl-play-btn svg {
+      width: 15px;
+      height: 15px;
+      fill: currentColor;
+    }
+
+    /* Shared Modal Banner Gradients (preserved for #projectModal) */
+    .theme-hub {
+      background: linear-gradient(135deg, #0f1f38 0%, #1d3c63 55%, #376191 100%);
+      color: #f4f8ff;
+    }
+
+    .theme-vent {
+      background: linear-gradient(135deg, #16242b 0%, #244554 55%, #447285 100%);
+      color: #f2f9fc;
+    }
+
+    .theme-kiha {
+      background: linear-gradient(135deg, #1c1d26 0%, #2e344d 55%, #4b5678 100%);
+      color: #f4f5fa;
+    }
+
+    .theme-sif {
+      background: linear-gradient(135deg, #1d1a24 0%, #372d4a 55%, #5b4c75 100%);
+      color: #f8f5fc;
     }
 
     /* Section 4: Capabilities */
@@ -1335,9 +1554,20 @@
     }
 
     @media (max-width: 960px) {
-      .editorial-grid {
+      .editorial-grid,
+      .highlights-header {
         grid-template-columns: 1fr;
-        gap: 24px;
+        gap: 18px;
+      }
+
+      .highlights-stage-row {
+        grid-template-columns: 44px minmax(0, 1fr) 44px;
+        gap: 12px;
+        margin: 0 -16px;
+      }
+
+      .hl-peek-label {
+        display: none;
       }
 
       .section-kicker {
@@ -1429,7 +1659,6 @@
       }
 
       .kpi-strip,
-      .projects-grid,
       .modal-features {
         grid-template-columns: 1fr;
       }
@@ -1443,28 +1672,83 @@
         gap: 8px;
       }
 
-      .project-visual {
-        height: auto;
-        min-height: 158px;
-        padding: 18px;
+      /* Mobile (375px~430px) Apple Highlights 3D iPhone Carousel */
+      .highlights-header {
+        margin-bottom: 22px;
       }
 
-      .pv-top {
-        flex-wrap: wrap;
-        gap: 6px;
+      .highlights-stage-row {
+        grid-template-columns: 18px minmax(0, 1fr) 18px;
+        gap: 8px;
+        margin: 0 -12px;
       }
 
-      .pv-brand {
-        font-size: 20px;
+      .hl-peek-card {
+        border-radius: 20px;
+        padding: 0;
+        opacity: 0.42;
       }
 
-      .project-body {
-        padding: 18px 18px 20px;
+      .hl-peek-chevron {
+        display: none;
       }
 
-      .project-footer {
-        flex-wrap: wrap;
+      .hl-main-card {
+        border-radius: 24px;
+        padding: 28px 18px 0;
+        min-height: 540px;
+      }
+
+      .hl-title {
+        font-size: 21px;
+      }
+
+      .hl-summary {
+        font-size: 13.5px;
+      }
+
+      .hl-actions {
+        width: 100%;
+        gap: 8px;
+      }
+
+      .hl-btn-primary,
+      .hl-btn-secondary {
+        padding: 9.5px 16px;
+        font-size: 12.5px;
+      }
+
+      .hl-phone-stage {
+        height: 330px;
+        margin-top: 4px;
+      }
+
+      .hl-phone-hint {
+        opacity: 0.88;
+        transform: translate(-50%, 0);
+        bottom: 14px;
+        font-size: 11px;
+        padding: 5px 12px;
+      }
+
+      .hl-controls {
+        margin-top: 16px;
         gap: 10px;
+      }
+
+      .hl-dots-pill {
+        height: 40px;
+        padding: 0 16px;
+        gap: 8px;
+      }
+
+      .hl-dot-btn.is-active {
+        width: 40px;
+      }
+
+      .hl-play-btn {
+        width: 40px;
+        height: 40px;
       }
 
       .contact-panel {
@@ -1860,22 +2144,82 @@
       </div>
     </section>
 
-    <!-- Section 3: Selected Web Apps -->
+    <!-- Section 3: Selected Web Apps (Apple Highlights Carousel + 3D iPhone Showcase) -->
     <section id="projects" class="section-wrap section-divider">
-      <div class="editorial-grid">
+      <div class="highlights-header">
         <div class="section-kicker reveal" style="--reveal-delay: 0ms;">
           03 / WEB APPS
           <strong>직접 구현한 웹앱</strong>
         </div>
 
-        <div>
-          <p class="projects-intro reveal" style="--reveal-delay: 90ms;">
-            현장의 반복적인 비효율을 해결하기 위해 생성형 AI와 협업하여 직접 기획·개발·배포한 4종의 실무 웹앱입니다.
-            각 카드를 클릭하면 개발 배경과 핵심 기능을 확인하고 <strong>Live Demo</strong>로 바로 실행해 보실 수 있습니다.
-          </p>
+        <p class="projects-intro reveal" style="--reveal-delay: 90ms;">
+          현장의 반복적인 비효율을 해결하기 위해 생성형 AI와 협업하여 직접 기획·개발·배포한 4종의 실무 웹앱입니다.
+          3D 아이폰 화면이나 버튼을 클릭하면 <strong>Live Demo</strong>를 바로 실행하고, 상세 설명도 확인하실 수 있습니다.
+        </p>
+      </div>
 
-          <div class="projects-grid" id="projectsGrid"></div>
+      <div class="highlights-viewport reveal" style="--reveal-delay: 140ms;">
+        <div class="highlights-stage-row">
+          <!-- Peeking Previous Slide -->
+          <button id="hlPrevPeek" class="hl-peek-card is-prev" type="button" aria-label="이전 웹앱 보기">
+            <div id="hlPrevGlow" class="hl-peek-glow"></div>
+            <span class="hl-peek-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></svg>
+            </span>
+            <span id="hlPrevLabel" class="hl-peek-label">SIF Master</span>
+          </button>
+
+          <!-- Centered Apple Highlights Main Card -->
+          <div id="hlMainCard" class="hl-main-card">
+            <div id="hlAmbientGlow" class="hl-ambient-glow"></div>
+
+            <div id="hlCopyBlock" class="hl-copy-block">
+              <div class="hl-kicker-row">
+                <span id="hlKicker" class="hl-kicker">WEB APP 01 · SMART EHS PLATFORM</span>
+                <span id="hlStatus" class="hl-status-pill">Live Service</span>
+              </div>
+              <h3 id="hlTitle" class="hl-title">HEALTH-HUB 스마트 보건관리 통합 플랫폼</h3>
+              <p id="hlSummary" class="hl-summary"></p>
+              <div class="hl-actions">
+                <a id="hlLiveDemoBtn" class="hl-btn-primary" href="https://health-hub-workspace.vercel.app" target="_blank" rel="noopener noreferrer">
+                  <span>Live Demo 새 탭 열기 ↗</span>
+                </a>
+                <button id="hlDetailBtn" class="hl-btn-secondary" type="button">
+                  <span>상세 설명 보기</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Dedicated 3D iPhone Showcase Stage -->
+            <div id="hlPhoneStage" class="hl-phone-stage">
+              <canvas id="iphone-webgl-canvas" aria-label="3D iPhone 웹앱 미리보기"></canvas>
+              <div class="hl-phone-hint">클릭하여 Live Demo 열기 ↗</div>
+            </div>
+          </div>
+
+          <!-- Peeking Next Slide -->
+          <button id="hlNextPeek" class="hl-peek-card is-next" type="button" aria-label="다음 웹앱 보기">
+            <div id="hlNextGlow" class="hl-peek-glow"></div>
+            <span class="hl-peek-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6" /></svg>
+            </span>
+            <span id="hlNextLabel" class="hl-peek-label">Local Ventilation</span>
+          </button>
         </div>
+      </div>
+
+      <!-- Apple Frosted-Glass Pill Control Bar -->
+      <div class="hl-controls reveal" style="--reveal-delay: 200ms;">
+        <div id="hlDotsPill" class="hl-dots-pill" role="tablist" aria-label="웹앱 슬라이드 선택"></div>
+        <button id="hlPlayPauseBtn" class="hl-play-btn" type="button" aria-label="자동 재생 일시정지" title="재생 / 일시정지">
+          <svg id="hlIconPause" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="6" y="5" width="4" height="14" rx="1.2" />
+            <rect x="14" y="5" width="4" height="14" rx="1.2" />
+          </svg>
+          <svg id="hlIconPlay" viewBox="0 0 24 24" style="display:none;" aria-hidden="true">
+            <path d="M8 5.14v13.72a1 1 0 0 0 1.53.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14z" />
+          </svg>
+        </button>
       </div>
     </section>
 

@@ -97,43 +97,7 @@ const PROJECTS = [
   }
 ];
 
-const projectsGrid = document.getElementById('projectsGrid');
-PROJECTS.forEach((proj, projIdx) => {
-  const card = document.createElement('button');
-  card.type = 'button';
-  card.className = 'project-card reveal';
-  card.style.setProperty('--reveal-delay', `${100 + projIdx * 90}ms`);
-  card.setAttribute('data-project-id', proj.id);
-  card.innerHTML = `
-    <div class="project-visual ${proj.themeClass}">
-      <div class="pv-top">
-        <span>${proj.kicker}</span>
-        <span class="pv-status">${proj.status}</span>
-      </div>
-      <div class="pv-mockup">
-        <div>
-          <div class="pv-brand">${proj.brand}</div>
-          <div class="pv-domain">${proj.domain}</div>
-        </div>
-        <div class="pv-icon">
-          <svg viewBox="0 0 24 24" aria-hidden="true">${proj.iconSvg}</svg>
-        </div>
-      </div>
-    </div>
-    <div class="project-body">
-      <div class="project-title">${proj.title}</div>
-      <p class="project-summary">${proj.summary}</p>
-      <div class="project-footer">
-        <div class="project-tags">
-          ${proj.stack.slice(0, 3).map((t) => `<span class="project-tag">${t}</span>`).join('')}
-        </div>
-        <span class="project-cta">상세 보기 →</span>
-      </div>
-    </div>
-  `;
-  card.addEventListener('click', () => openProjectModal(proj));
-  projectsGrid.appendChild(card);
-});
+// Removed legacy 2x2 #projectsGrid renderer — upgraded to Apple Highlights 3D iPhone Showcase below.
 
 // Project Detail Modal
 const projectModal = document.getElementById('projectModal');
@@ -1550,7 +1514,7 @@ requestAnimationFrame(animate);
   const burstParticles = [];
   const shockwaves = [];
 
-  const INTERACTIVE_SELECTOR = 'a, button, .project-card, .icon-btn, .modal-close, .btn-primary, .btn-secondary, [role="button"], input, textarea, select, label';
+  const INTERACTIVE_SELECTOR = 'a, button, .project-card, .hl-peek-card, .hl-btn-primary, .hl-btn-secondary, .hl-dot-btn, .hl-play-btn, #iphone-webgl-canvas.is-phone-hit, .icon-btn, .modal-close, .btn-primary, .btn-secondary, [role="button"], input, textarea, select, label';
 
   function checkHoverTarget(el) {
     return Boolean(el && el.closest && el.closest(INTERACTIVE_SELECTOR));
@@ -1867,4 +1831,850 @@ requestAnimationFrame(animate);
   }
 
   requestAnimationFrame(renderCursorFrame);
+})();
+
+// =========================================================================
+// 7. SECTION 03: APPLE HIGHLIGHTS CAROUSEL + 3D IPHONE (iphone17.glb) STAGE
+//    - Auto-loads /screens/<id>.png with crisp bespoke 19.5:9 UI fallback
+//    - Planar UV normalization & DoubleSide fix for iphone17.glb Display mesh
+//    - 360° showcase flourish spin on slide change + mouse 3D tilt + raycast click
+//    - Frosted-glass progress pill, Play/Pause, peeking side cards & mobile swipe
+// =========================================================================
+(function initAppleHighlightsShowcase() {
+  const projectsSection = document.getElementById('projects');
+  const phoneCanvas = document.getElementById('iphone-webgl-canvas');
+  const phoneStage = document.getElementById('hlPhoneStage');
+  const mainCard = document.getElementById('hlMainCard');
+  const ambientGlow = document.getElementById('hlAmbientGlow');
+  const copyBlock = document.getElementById('hlCopyBlock');
+  const hlKicker = document.getElementById('hlKicker');
+  const hlStatus = document.getElementById('hlStatus');
+  const hlTitle = document.getElementById('hlTitle');
+  const hlSummary = document.getElementById('hlSummary');
+  const hlLiveDemoBtn = document.getElementById('hlLiveDemoBtn');
+  const hlDetailBtn = document.getElementById('hlDetailBtn');
+  const prevPeekBtn = document.getElementById('hlPrevPeek');
+  const nextPeekBtn = document.getElementById('hlNextPeek');
+  const prevGlow = document.getElementById('hlPrevGlow');
+  const nextGlow = document.getElementById('hlNextGlow');
+  const prevLabel = document.getElementById('hlPrevLabel');
+  const nextLabel = document.getElementById('hlNextLabel');
+  const dotsPill = document.getElementById('hlDotsPill');
+  const playPauseBtn = document.getElementById('hlPlayPauseBtn');
+  const iconPause = document.getElementById('hlIconPause');
+  const iconPlay = document.getElementById('hlIconPlay');
+
+  if (!projectsSection || !phoneCanvas || !mainCard) return;
+
+  // Per-app visual themes & bespoke mobile dashboard KPI cards for fallback screen UI
+  const APP_VISUALS = {
+    'health-hub': {
+      glowA: 'rgba(34, 96, 196, 0.48)',
+      glowB: 'rgba(15, 34, 68, 0.22)',
+      peekBg: 'radial-gradient(circle at 50% 50%, rgba(38, 102, 206, 0.55), transparent 72%)',
+      gradTop: '#0d1e38',
+      gradMid: '#183760',
+      gradBot: '#09111e',
+      accent: '#60a5fa',
+      badge: 'SMART EHS PLATFORM',
+      metrics: [
+        { label: 'MSDS 규제 자동분류', value: '산안법·화관법 AI', pct: 0.94 },
+        { label: '기상청 온열질환 API', value: '실시간 체감온도', pct: 0.86 },
+        { label: '페이퍼리스 전환율', value: '100% 디지털화', pct: 1.0 }
+      ]
+    },
+    'local-ventilation': {
+      glowA: 'rgba(26, 146, 162, 0.44)',
+      glowB: 'rgba(14, 48, 56, 0.22)',
+      peekBg: 'radial-gradient(circle at 50% 50%, rgba(34, 160, 176, 0.52), transparent 72%)',
+      gradTop: '#0e2329',
+      gradMid: '#1a424d',
+      gradBot: '#081317',
+      accent: '#2dd4bf',
+      badge: 'VENTILATION ENGINE',
+      metrics: [
+        { label: '후드 유형별 환기량', value: '제어풍속 자동산출', pct: 0.92 },
+        { label: '계산 근거 투명성', value: '단계별 공식 표시', pct: 0.96 },
+        { label: '현장 모바일 최적화', value: '즉시 성능 검증', pct: 0.90 }
+      ]
+    },
+    'kiha-safety': {
+      glowA: 'rgba(72, 108, 178, 0.44)',
+      glowB: 'rgba(24, 30, 50, 0.24)',
+      peekBg: 'radial-gradient(circle at 50% 50%, rgba(84, 120, 192, 0.52), transparent 72%)',
+      gradTop: '#161b2c',
+      gradMid: '#283354',
+      gradBot: '#0c0f19',
+      accent: '#93c5fd',
+      badge: 'CONFINED SPACE PTW',
+      metrics: [
+        { label: '산소·유해가스 농도', value: '적정공기 기준 체크', pct: 0.98 },
+        { label: '필수 안전조치 검증', value: '환기팬·호흡기·감시인', pct: 0.95 },
+        { label: '질식재해 선제 통제', value: '현장 PTW 디지털화', pct: 0.91 }
+      ]
+    },
+    'sif-master': {
+      glowA: 'rgba(110, 74, 196, 0.46)',
+      glowB: 'rgba(32, 22, 58, 0.24)',
+      peekBg: 'radial-gradient(circle at 50% 50%, rgba(126, 88, 214, 0.54), transparent 72%)',
+      gradTop: '#19142b',
+      gradMid: '#312554',
+      gradBot: '#0d0a17',
+      accent: '#c4b5fd',
+      badge: 'RISK ASSESSMENT PWA',
+      metrics: [
+        { label: '고위험요인(SIF) 평가', value: '현장 동선 기반 UI', pct: 0.93 },
+        { label: '부서 실제 실무 도입', value: '정식 업무 도구 채택', pct: 1.0 },
+        { label: '모바일 홈 설치', value: '오프라인 친화 PWA', pct: 0.89 }
+      ]
+    }
+  };
+
+  // --- 1) High-Res 19.5:9 Mobile Screen Texture Factory (Screenshot + Fallback) ---
+  function createFallbackAppTexture(proj) {
+    const c = document.createElement('canvas');
+    c.width = 780;
+    c.height = 1688;
+    const ctx = c.getContext('2d');
+    const vis = APP_VISUALS[proj.id] || APP_VISUALS['health-hub'];
+
+    // Background gradient
+    const bg = ctx.createLinearGradient(0, 0, 0, c.height);
+    bg.addColorStop(0, vis.gradTop);
+    bg.addColorStop(0.45, vis.gradMid);
+    bg.addColorStop(1, vis.gradBot);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, c.width, c.height);
+
+    // Subtle top ambient light orb
+    const orb = ctx.createRadialGradient(c.width * 0.5, 310, 20, c.width * 0.5, 310, 440);
+    orb.addColorStop(0, vis.glowA);
+    orb.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = orb;
+    ctx.fillRect(0, 0, c.width, 820);
+
+    const fontStack = "'Pretendard', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif";
+
+    // iOS status bar + Dynamic Island silhouette
+    ctx.fillStyle = '#040507';
+    ctx.beginPath();
+    ctx.roundRect(c.width / 2 - 118, 34, 236, 62, 31);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    ctx.font = `600 28px ${fontStack}`;
+    ctx.textAlign = 'left';
+    ctx.fillText('9:41', 64, 76);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(255,255,255,0.82)';
+    ctx.font = `600 24px ${fontStack}`;
+    ctx.fillText('5G  100%', c.width - 58, 75);
+
+    // Category pill
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.beginPath();
+    ctx.roundRect(54, 160, 320, 48, 24);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.20)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = vis.accent;
+    ctx.beginPath();
+    ctx.arc(82, 184, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#f4f8ff';
+    ctx.font = `600 20px ${fontStack}`;
+    ctx.fillText(vis.badge, 102, 191);
+
+    // Brand Title
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `700 66px ${fontStack}`;
+    ctx.fillText(proj.brand, 54, 294);
+
+    // Domain line
+    ctx.fillStyle = 'rgba(226, 236, 252, 0.68)';
+    ctx.font = `500 24px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    ctx.fillText(proj.domain, 56, 344);
+
+    // Subtitle card
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.beginPath();
+    ctx.roundRect(54, 396, c.width - 108, 178, 30);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = vis.accent;
+    ctx.font = `600 22px ${fontStack}`;
+    ctx.fillText(proj.status.toUpperCase(), 86, 444);
+
+    // Wrap Korean title cleanly inside card
+    ctx.fillStyle = '#f5f8ff';
+    ctx.font = `600 32px ${fontStack}`;
+    const words = proj.title.split(' ');
+    let line = '';
+    let ly = 496;
+    for (let i = 0; i < words.length; i++) {
+      const test = line ? `${line} ${words[i]}` : words[i];
+      if (ctx.measureText(test).width > c.width - 172 && line) {
+        ctx.fillText(line, 86, ly);
+        line = words[i];
+        ly += 44;
+      } else {
+        line = test;
+      }
+    }
+    if (line) ctx.fillText(line, 86, ly);
+
+    // 3 Glass Dashboard Metric Cards
+    let cardY = 618;
+    vis.metrics.forEach((m) => {
+      ctx.fillStyle = 'rgba(10, 14, 24, 0.48)';
+      ctx.beginPath();
+      ctx.roundRect(54, cardY, c.width - 108, 214, 30);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(220, 232, 248, 0.70)';
+      ctx.font = `500 25px ${fontStack}`;
+      ctx.fillText(m.label, 88, cardY + 58);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `700 40px ${fontStack}`;
+      ctx.fillText(m.value, 88, cardY + 118);
+
+      // Progress track
+      const barX = 88;
+      const barW = c.width - 176;
+      const barY = cardY + 156;
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.beginPath();
+      ctx.roundRect(barX, barY, barW, 14, 7);
+      ctx.fill();
+
+      const barG = ctx.createLinearGradient(barX, 0, barX + barW * m.pct, 0);
+      barG.addColorStop(0, vis.accent);
+      barG.addColorStop(1, '#ffffff');
+      ctx.fillStyle = barG;
+      ctx.beginPath();
+      ctx.roundRect(barX, barY, barW * m.pct, 14, 7);
+      ctx.fill();
+
+      cardY += 242;
+    });
+
+    // Stack pills strip
+    let px = 54;
+    const py = 1368;
+    ctx.font = `600 22px ${fontStack}`;
+    proj.stack.slice(0, 3).forEach((tag) => {
+      const tw = ctx.measureText(tag).width + 44;
+      if (px + tw > c.width - 54) return;
+      ctx.fillStyle = 'rgba(255,255,255,0.10)';
+      ctx.beginPath();
+      ctx.roundRect(px, py, tw, 52, 26);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(244,248,255,0.88)';
+      ctx.fillText(tag, px + 22, py + 34);
+      px += tw + 14;
+    });
+
+    // Bottom Live Demo button cue inside screen
+    ctx.fillStyle = '#f6f8fc';
+    ctx.beginPath();
+    ctx.roundRect(54, 1474, c.width - 108, 102, 51);
+    ctx.fill();
+
+    ctx.fillStyle = '#0d1118';
+    ctx.font = `700 32px ${fontStack}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('Live Demo 실행하기 ↗', c.width / 2, 1536);
+
+    // Home indicator bar
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.beginPath();
+    ctx.roundRect(c.width / 2 - 125, c.height - 34, 250, 10, 5);
+    ctx.fill();
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.flipY = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = true;
+    return tex;
+  }
+
+  // Wrap any real screenshot (/screens/<id>.png) with top-aligned aspect-preserving cover crop
+  function createCoveredScreenshotTexture(img, maxAniso) {
+    const targetW = 1024;
+    const targetH = 2216; // exact 19.5:9 iPhone 17 Pro display ratio
+    const c = document.createElement('canvas');
+    c.width = targetW;
+    c.height = targetH;
+    const ctx = c.getContext('2d');
+
+    const imgRatio = img.naturalWidth / Math.max(1, img.naturalHeight);
+    const targetRatio = targetW / targetH;
+    let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
+
+    if (imgRatio > targetRatio) {
+      sw = img.naturalHeight * targetRatio;
+      sx = (img.naturalWidth - sw) * 0.5;
+    } else {
+      sh = img.naturalWidth / targetRatio;
+      sy = 0; // top-aligned so app header stays visible
+    }
+
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.flipY = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = true;
+    tex.anisotropy = maxAniso;
+    return tex;
+  }
+
+  // --- 2) Dedicated Three.js 3D iPhone Stage ---
+  const phoneRenderer = new THREE.WebGLRenderer({
+    canvas: phoneCanvas,
+    antialias: true,
+    alpha: true,
+    powerPreference: 'high-performance'
+  });
+  phoneRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  phoneRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+  phoneRenderer.toneMappingExposure = 1.02;
+  phoneRenderer.outputColorSpace = THREE.SRGBColorSpace;
+  phoneRenderer.shadowMap.enabled = true;
+  phoneRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  const maxPhoneAniso = phoneRenderer.capabilities.getMaxAnisotropy();
+  const phoneScene = new THREE.Scene();
+
+  const phoneCamera = new THREE.PerspectiveCamera(30, 1, 0.1, 40);
+  phoneCamera.position.set(0, 0.04, 7.2);
+
+  function resizePhoneRenderer() {
+    const w = Math.max(1, phoneStage.clientWidth);
+    const h = Math.max(1, phoneStage.clientHeight);
+    phoneCamera.aspect = w / h;
+    phoneCamera.updateProjectionMatrix();
+    phoneRenderer.setSize(w, h, false);
+    // Keep iPhone generously framed on both desktop and 375px mobile
+    phoneCamera.position.z = w < 440 ? 7.6 : 7.0;
+  }
+  resizePhoneRenderer();
+  window.addEventListener('resize', resizePhoneRenderer);
+
+  // Studio HDRI reflections for Desert Titanium frame & cover glass
+  const phonePmrem = new THREE.PMREMGenerator(phoneRenderer);
+  phonePmrem.compileEquirectangularShader();
+  new RGBELoader().load(
+    '/studio.hdr',
+    (hdrTex) => {
+      hdrTex.mapping = THREE.EquirectangularReflectionMapping;
+      const envRT = phonePmrem.fromEquirectangular(hdrTex);
+      phoneScene.environment = envRT.texture;
+      phoneScene.environmentIntensity = 1.05;
+      hdrTex.dispose();
+      phonePmrem.dispose();
+    },
+    undefined,
+    () => phonePmrem.dispose()
+  );
+
+  // Studio lighting tailored for dark Apple showcase backdrop
+  const pHemi = new THREE.HemisphereLight(0xf6f9ff, 0x242a36, 0.72);
+  phoneScene.add(pHemi);
+
+  const pKey = new THREE.DirectionalLight(0xffffff, 1.85);
+  pKey.position.set(-3.2, 5.2, 5.8);
+  phoneScene.add(pKey);
+
+  const pRimLeft = new THREE.DirectionalLight(0xa8ccff, 1.15);
+  pRimLeft.position.set(-5.2, 2.0, -3.5);
+  phoneScene.add(pRimLeft);
+
+  const pRimRight = new THREE.DirectionalLight(0xffdfc2, 0.95);
+  pRimRight.position.set(5.4, 2.4, -2.8);
+  phoneScene.add(pRimRight);
+
+  // Build fallback textures immediately + silently probe /screens/<id>.png for automatic drop-in
+  const screenTextures = {};
+  PROJECTS.forEach((proj) => {
+    const fallbackTex = createFallbackAppTexture(proj);
+    fallbackTex.anisotropy = maxPhoneAniso;
+    screenTextures[proj.id] = fallbackTex;
+
+    const probe = new Image();
+    probe.crossOrigin = 'anonymous';
+    probe.onload = () => {
+      if (probe.naturalWidth > 0 && probe.naturalHeight > 0) {
+        const realTex = createCoveredScreenshotTexture(probe, maxPhoneAniso);
+        screenTextures[proj.id] = realTex;
+        if (phoneScreenMesh && PROJECTS[activeIndex].id === proj.id) {
+          phoneScreenMesh.material.map = realTex;
+          phoneScreenMesh.material.needsUpdate = true;
+        }
+      }
+    };
+    probe.onerror = () => {
+      // Quietly keep high-res procedural fallback UI until user places public/screens/<id>.png
+    };
+    probe.src = `/screens/${proj.id}.png`;
+  });
+
+  const phoneRoot = new THREE.Group();
+  phoneScene.add(phoneRoot);
+
+  // Subtle floating radial shadow under the 3D iPhone
+  const phoneShadowCanvas = document.createElement('canvas');
+  phoneShadowCanvas.width = 256;
+  phoneShadowCanvas.height = 256;
+  const psCtx = phoneShadowCanvas.getContext('2d');
+  const psGrad = psCtx.createRadialGradient(128, 128, 12, 128, 128, 122);
+  psGrad.addColorStop(0, 'rgba(0, 0, 0, 0.58)');
+  psGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.22)');
+  psGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  psCtx.fillStyle = psGrad;
+  psCtx.fillRect(0, 0, 256, 256);
+
+  const phoneShadowPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.5, 1.3),
+    new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(phoneShadowCanvas),
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.72
+    })
+  );
+  phoneShadowPlane.rotation.x = -Math.PI / 2;
+  phoneShadowPlane.position.set(0, -1.86, 0);
+  phoneScene.add(phoneShadowPlane);
+
+  let phoneScreenMesh = null;
+  let phoneLoaded = false;
+
+  const phoneLoader = new GLTFLoader();
+  phoneLoader.setDRACOLoader(dracoLoader);
+
+  function mountIphoneModel(gltf) {
+    const model = gltf.scene;
+    model.updateMatrixWorld(true);
+
+    // 1) Inspect nodes & locate the exact display screen mesh ('Display' inside 'Screen' group)
+    model.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const mat = obj.material;
+      const matName = (mat.name || '').toLowerCase();
+      const objName = (obj.name || '').toLowerCase();
+      const parentName = obj.parent && obj.parent.name ? obj.parent.name.toLowerCase() : '';
+
+      obj.geometry.computeBoundingBox();
+      const bb = obj.geometry.boundingBox;
+      const bbH = bb ? (bb.max.y - bb.min.y) : 0;
+
+      // Exact screen mesh identification (avoids Back Mic / Speaker which share 'Display' material)
+      if (matName === 'display' && (objName.includes('screen') || parentName.includes('screen') || bbH > 0.1)) {
+        phoneScreenMesh = obj;
+
+        // Recompute exact planar normalized UVs (0..1, 0..1) from vertex X/Y bounds
+        if (bb) {
+          const pos = obj.geometry.attributes.position;
+          const uvs = new Float32Array(pos.count * 2);
+          const spanX = Math.max(1e-6, bb.max.x - bb.min.x);
+          const spanY = Math.max(1e-6, bb.max.y - bb.min.y);
+          for (let i = 0; i < pos.count; i++) {
+            uvs[i * 2] = (pos.getX(i) - bb.min.x) / spanX;
+            uvs[i * 2 + 1] = (pos.getY(i) - bb.min.y) / spanY;
+          }
+          obj.geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+          obj.geometry.attributes.uv.needsUpdate = true;
+        }
+
+        // Nudge slightly forward in Z to prevent z-fighting with bezel & fix inverted -Z normal via DoubleSide
+        obj.position.z += 0.00028;
+        obj.material = new THREE.MeshBasicMaterial({
+          map: screenTextures[PROJECTS[activeIndex].id],
+          side: THREE.DoubleSide,
+          toneMapped: false
+        });
+      } else if (matName === 'glass' && (objName.includes('screen') || parentName.includes('screen'))) {
+        // Subtle glossy cover glass reflection over the display without dimming the UI
+        mat.transparent = true;
+        mat.opacity = 0.10;
+        mat.roughness = 0.04;
+        mat.metalness = 0.12;
+        mat.depthWrite = false;
+        mat.envMapIntensity = 1.3;
+        mat.needsUpdate = true;
+      } else if (matName.includes('metal') || matName.includes('logo')) {
+        if (mat.envMapIntensity !== undefined) {
+          mat.envMapIntensity = 1.25;
+          mat.needsUpdate = true;
+        }
+      }
+    });
+
+    // 2) Normalize scale & center cleanly inside phoneRoot
+    const box = new THREE.Box3().setFromObject(model);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+
+    const targetHeight = 3.22;
+    const scale = targetHeight / Math.max(0.001, size.y);
+    model.scale.setScalar(scale);
+    model.position.set(
+      -center.x * scale,
+      -center.y * scale,
+      -center.z * scale
+    );
+
+    phoneRoot.add(model);
+    phoneLoaded = true;
+  }
+
+  phoneLoader.load(
+    '/iphone17.glb',
+    mountIphoneModel,
+    undefined,
+    () => {
+      // Automatic fallback if user renames file to /iphone.glb
+      phoneLoader.load('/iphone.glb', mountIphoneModel, undefined, (err) => {
+        console.error('Failed to load iPhone GLB:', err);
+      });
+    }
+  );
+
+  // --- 3) Apple Highlights Carousel State, Autoplay Progress Pill & Swipe ---
+  const AUTOPLAY_DURATION = 5.5; // seconds per slide
+  let activeIndex = 0;
+  let isAutoPlaying = true;
+  let slideProgress = 0; // 0..1
+  let isSectionVisible = false;
+
+  // 3D iPhone rotation & spin transition state
+  let spinStartRotY = 0;
+  let spinTargetRotY = 0;
+  let spinAnimT = 1; // 1 = idle
+  let pendingScreenId = null;
+  let screenSwappedInSpin = true;
+
+  let phoneTiltTargetX = 0;
+  let phoneTiltTargetY = 0;
+  let phoneTiltX = 0;
+  let phoneTiltY = 0;
+
+  // Build 4 interactive dot/progress-bar buttons inside frosted-glass pill
+  const dotButtons = [];
+  const dotFills = [];
+  PROJECTS.forEach((proj, i) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'hl-dot-btn' + (i === 0 ? ' is-active' : '');
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-selected', i === 0 ? 'true' : 'false');
+    btn.setAttribute('aria-label', `${proj.brand} 보기`);
+
+    const fill = document.createElement('span');
+    fill.className = 'hl-dot-fill';
+    btn.appendChild(fill);
+
+    btn.addEventListener('click', () => {
+      if (i === activeIndex) {
+        slideProgress = 0;
+        return;
+      }
+      const dir = i > activeIndex ? 1 : -1;
+      goToSlide(i, dir);
+    });
+
+    dotsPill.appendChild(btn);
+    dotButtons.push(btn);
+    dotFills.push(fill);
+  });
+
+  function updatePeeksAndGlow(idx) {
+    const n = PROJECTS.length;
+    const prevIdx = (idx - 1 + n) % n;
+    const nextIdx = (idx + 1) % n;
+    const cur = PROJECTS[idx];
+    const prev = PROJECTS[prevIdx];
+    const next = PROJECTS[nextIdx];
+
+    const curVis = APP_VISUALS[cur.id] || APP_VISUALS['health-hub'];
+    const prevVis = APP_VISUALS[prev.id] || APP_VISUALS['health-hub'];
+    const nextVis = APP_VISUALS[next.id] || APP_VISUALS['health-hub'];
+
+    ambientGlow.style.setProperty('--hl-glow-a', curVis.glowA);
+    ambientGlow.style.setProperty('--hl-glow-b', curVis.glowB);
+    prevGlow.style.background = prevVis.peekBg;
+    nextGlow.style.background = nextVis.peekBg;
+    prevLabel.textContent = prev.brand;
+    nextLabel.textContent = next.brand;
+  }
+
+  function applySlideCopy(idx) {
+    const proj = PROJECTS[idx];
+    hlKicker.textContent = proj.kicker;
+    hlStatus.textContent = proj.status;
+    hlTitle.textContent = proj.title;
+    hlSummary.textContent = proj.summary;
+    hlLiveDemoBtn.href = proj.url;
+  }
+
+  function updateDotsUI(idx) {
+    dotButtons.forEach((btn, i) => {
+      const active = i === idx;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      if (!active) {
+        dotFills[i].style.transform = 'scaleX(0)';
+      }
+    });
+  }
+
+  let copySwapTimer = null;
+
+  function goToSlide(nextIdx, dir = 1, animateSpin = true) {
+    const n = PROJECTS.length;
+    const targetIdx = ((nextIdx % n) + n) % n;
+    activeIndex = targetIdx;
+    slideProgress = 0;
+
+    updateDotsUI(targetIdx);
+    updatePeeksAndGlow(targetIdx);
+
+    // Smooth fade-up copy transition
+    if (copySwapTimer) clearTimeout(copySwapTimer);
+    copyBlock.classList.add('is-fading');
+    copySwapTimer = setTimeout(() => {
+      applySlideCopy(targetIdx);
+      copyBlock.classList.remove('is-fading');
+    }, 170);
+
+    const nextId = PROJECTS[targetIdx].id;
+    if (animateSpin && phoneLoaded) {
+      // Trigger graceful 360° Apple showcase flourish spin and swap screen cleanly at mid-turn
+      spinStartRotY = phoneRoot.rotation.y;
+      spinTargetRotY = Math.round(spinStartRotY / (Math.PI * 2)) * Math.PI * 2 + dir * Math.PI * 2;
+      spinAnimT = 0;
+      pendingScreenId = nextId;
+      screenSwappedInSpin = false;
+    } else if (phoneScreenMesh) {
+      phoneScreenMesh.material.map = screenTextures[nextId];
+      phoneScreenMesh.material.needsUpdate = true;
+    }
+  }
+
+  // Initialize first slide immediately
+  applySlideCopy(0);
+  updatePeeksAndGlow(0);
+  updateDotsUI(0);
+
+  // Peeking cards & detail modal actions
+  prevPeekBtn.addEventListener('click', () => goToSlide(activeIndex - 1, -1));
+  nextPeekBtn.addEventListener('click', () => goToSlide(activeIndex + 1, 1));
+  hlDetailBtn.addEventListener('click', () => openProjectModal(PROJECTS[activeIndex]));
+
+  // Play / Pause toggle button
+  function syncPlayPauseUI() {
+    if (isAutoPlaying) {
+      iconPause.style.display = 'block';
+      iconPlay.style.display = 'none';
+      playPauseBtn.setAttribute('aria-label', '자동 재생 일시정지');
+    } else {
+      iconPause.style.display = 'none';
+      iconPlay.style.display = 'block';
+      playPauseBtn.setAttribute('aria-label', '자동 재생 시작');
+    }
+  }
+  syncPlayPauseUI();
+
+  playPauseBtn.addEventListener('click', () => {
+    isAutoPlaying = !isAutoPlaying;
+    syncPlayPauseUI();
+  });
+
+  // Mobile & trackpad horizontal swipe on main showcase card (never blocks vertical scroll)
+  let swipeStartX = 0;
+  let swipeStartY = 0;
+  let swipeMoved = false;
+
+  mainCard.addEventListener('touchstart', (e) => {
+    if (!e.touches || !e.touches.length) return;
+    swipeStartX = e.touches[0].clientX;
+    swipeStartY = e.touches[0].clientY;
+    swipeMoved = false;
+  }, { passive: true });
+
+  mainCard.addEventListener('touchmove', (e) => {
+    if (!e.touches || !e.touches.length) return;
+    const dx = e.touches[0].clientX - swipeStartX;
+    const dy = e.touches[0].clientY - swipeStartY;
+    if (Math.abs(dx) > 12) swipeMoved = true;
+    // Gentle 3D tilt feedback while swiping horizontally
+    if (Math.abs(dx) > Math.abs(dy)) {
+      phoneTiltTargetY = Math.max(-0.32, Math.min(0.32, dx * 0.0028));
+    }
+  }, { passive: true });
+
+  mainCard.addEventListener('touchend', (e) => {
+    phoneTiltTargetY = 0;
+    if (!e.changedTouches || !e.changedTouches.length) return;
+    const dx = e.changedTouches[0].clientX - swipeStartX;
+    const dy = e.changedTouches[0].clientY - swipeStartY;
+    if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      goToSlide(activeIndex + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+    }
+  }, { passive: true });
+
+  // Mouse 3D tilt + Raycaster hover & click on 3D iPhone -> open Live Demo in new tab
+  const raycaster = new THREE.Raycaster();
+  const pointerNDC = new THREE.Vector2();
+  let isPhoneHovered = false;
+  let downX = 0;
+  let downY = 0;
+
+  function testPhoneHit(clientX, clientY) {
+    if (!phoneLoaded) return false;
+    const rect = phoneCanvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointerNDC, phoneCamera);
+    const hits = raycaster.intersectObject(phoneRoot, true);
+    return hits.length > 0;
+  }
+
+  mainCard.addEventListener('mousemove', (e) => {
+    const rect = mainCard.getBoundingClientRect();
+    const nx = ((e.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2;
+    const ny = ((e.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2;
+    phoneTiltTargetY = nx * 0.24;
+    phoneTiltTargetX = ny * 0.11;
+
+    const hit = testPhoneHit(e.clientX, e.clientY);
+    isPhoneHovered = hit;
+    phoneStage.classList.toggle('is-phone-hover', hit);
+    phoneCanvas.classList.toggle('is-phone-hit', hit);
+  }, { passive: true });
+
+  mainCard.addEventListener('mouseleave', () => {
+    phoneTiltTargetX = 0;
+    phoneTiltTargetY = 0;
+    isPhoneHovered = false;
+    phoneStage.classList.remove('is-phone-hover');
+    phoneCanvas.classList.remove('is-phone-hit');
+  });
+
+  phoneCanvas.addEventListener('pointerdown', (e) => {
+    downX = e.clientX;
+    downY = e.clientY;
+  }, { passive: true });
+
+  phoneCanvas.addEventListener('click', (e) => {
+    if (swipeMoved) return;
+    if (Math.hypot(e.clientX - downX, e.clientY - downY) > 10) return;
+    if (testPhoneHit(e.clientX, e.clientY)) {
+      const proj = PROJECTS[activeIndex];
+      window.open(proj.url, '_blank', 'noopener,noreferrer');
+    }
+  });
+
+  // Render ONLY while #projects is near/in viewport (zero off-screen GPU waste!)
+  if ('IntersectionObserver' in window) {
+    const phoneVisObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          isSectionVisible = entry.isIntersecting;
+          if (isSectionVisible) {
+            resizePhoneRenderer();
+          }
+        });
+      },
+      { rootMargin: '220px 0px' }
+    );
+    phoneVisObserver.observe(projectsSection);
+  } else {
+    isSectionVisible = true;
+  }
+
+  // Dedicated 60fps animation loop for 3D iPhone + Apple autoplay progress bar
+  let prevPhoneTime = performance.now();
+  let phoneElapsed = 0;
+
+  function renderPhoneLoop(now) {
+    requestAnimationFrame(renderPhoneLoop);
+    const dt = Math.min(0.05, (now - prevPhoneTime) / 1000);
+    prevPhoneTime = now;
+
+    if (!isSectionVisible) return;
+    phoneElapsed += dt;
+
+    // 1) Update autoplay progress bar smoothly
+    if (isAutoPlaying && !projectModal.classList.contains('is-open') && !isPhoneHovered) {
+      slideProgress += dt / AUTOPLAY_DURATION;
+      if (slideProgress >= 1) {
+        goToSlide(activeIndex + 1, 1, true);
+      }
+    }
+    if (dotFills[activeIndex]) {
+      dotFills[activeIndex].style.transform = `scaleX(${clamp01(slideProgress).toFixed(4)})`;
+    }
+
+    // 2) Smooth 3D iPhone float, mouse tilt, and 360° slide flourish spin
+    phoneTiltX = lerp(phoneTiltX, phoneTiltTargetX, 0.09);
+    phoneTiltY = lerp(phoneTiltY, phoneTiltTargetY, 0.09);
+
+    let spinRotY = 0;
+    let spinLiftY = 0;
+    if (spinAnimT < 1) {
+      spinAnimT = Math.min(1, spinAnimT + dt / 0.88);
+      const eased = easeInOutCubic(spinAnimT);
+      spinRotY = lerp(spinStartRotY, spinTargetRotY, eased);
+      spinLiftY = Math.sin(eased * Math.PI) * 0.10;
+
+      // Swap front display texture cleanly right when the phone turns edge-on / rear-facing
+      if (!screenSwappedInSpin && spinAnimT >= 0.44 && phoneScreenMesh && pendingScreenId) {
+        phoneScreenMesh.material.map = screenTextures[pendingScreenId];
+        phoneScreenMesh.material.needsUpdate = true;
+        screenSwappedInSpin = true;
+      }
+
+      if (spinAnimT >= 1) {
+        // Normalize rotation cleanly back to 0 so subsequent tilts remain centered
+        phoneRoot.rotation.y = 0;
+        spinStartRotY = 0;
+        spinTargetRotY = 0;
+      }
+    }
+
+    const floatY = Math.sin(phoneElapsed * 1.65) * 0.055;
+    phoneRoot.position.y = floatY + spinLiftY;
+    phoneRoot.rotation.x = 0.04 + phoneTiltX;
+    phoneRoot.rotation.y = (spinAnimT < 1 ? spinRotY : 0) + phoneTiltY + Math.sin(phoneElapsed * 0.75) * 0.045;
+    phoneRoot.rotation.z = -phoneTiltY * 0.08;
+
+    // Gentle shadow breathing synced with floating height
+    const shadowScale = 1 - floatY * 0.45;
+    phoneShadowPlane.scale.set(shadowScale, shadowScale, 1);
+
+    phoneRenderer.render(phoneScene, phoneCamera);
+  }
+
+  requestAnimationFrame(renderPhoneLoop);
 })();
