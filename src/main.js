@@ -1499,3 +1499,372 @@ function animate(now) {
 }
 
 requestAnimationFrame(animate);
+
+// =========================================================================
+// 6. DESKTOP-ONLY 3D GLASS/METAL SPHERE CURSOR + 3D CLICK BURST PHYSICS
+//    Active strictly on (hover: hover) and (pointer: fine) — touch untouched
+// =========================================================================
+(function init3DSphereCursor() {
+  const desktopQuery = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)');
+  const cursorCanvas = document.getElementById('cursor-canvas');
+  if (!desktopQuery || !desktopQuery.matches || !cursorCanvas) return;
+
+  const ctx = cursorCanvas.getContext('2d');
+  if (!ctx) return;
+
+  document.documentElement.classList.add('has-custom-cursor');
+
+  let cW = window.innerWidth;
+  let cH = window.innerHeight;
+  let cDpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  function resizeCursorCanvas() {
+    cW = window.innerWidth;
+    cH = window.innerHeight;
+    cDpr = Math.min(window.devicePixelRatio || 1, 2);
+    cursorCanvas.width = Math.floor(cW * cDpr);
+    cursorCanvas.height = Math.floor(cH * cDpr);
+  }
+  resizeCursorCanvas();
+  window.addEventListener('resize', resizeCursorCanvas);
+
+  // Cursor kinematics & tactile spring state
+  let targetX = cW * 0.5;
+  let targetY = cH * 0.5;
+  let curX = targetX;
+  let curY = targetY;
+  let visible = false;
+  let cursorAlpha = 0;
+
+  let isHovering = false;
+  let hoverT = 0;
+
+  let clickScale = 1.0;
+  let clickVel = 0.0;
+  let isPressed = false;
+
+  let smoothStretch = 0;
+  let moveAngle = 0;
+  let darkBlend = isDark ? 1 : 0;
+
+  const burstParticles = [];
+  const shockwaves = [];
+
+  const INTERACTIVE_SELECTOR = 'a, button, .project-card, .icon-btn, .modal-close, .btn-primary, .btn-secondary, [role="button"], input, textarea, select, label';
+
+  function checkHoverTarget(el) {
+    return Boolean(el && el.closest && el.closest(INTERACTIVE_SELECTOR));
+  }
+
+  window.addEventListener('mousemove', (e) => {
+    if (!visible) {
+      curX = e.clientX;
+      curY = e.clientY;
+      visible = true;
+    }
+    targetX = e.clientX;
+    targetY = e.clientY;
+    isHovering = checkHoverTarget(e.target);
+  }, { passive: true });
+
+  document.addEventListener('mouseleave', () => {
+    visible = false;
+    isHovering = false;
+    isPressed = false;
+  });
+
+  document.addEventListener('mouseenter', (e) => {
+    curX = e.clientX;
+    curY = e.clientY;
+    targetX = e.clientX;
+    targetY = e.clientY;
+    visible = true;
+  });
+
+  window.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    isPressed = true;
+    // Compress sphere immediately, then let damped spring bounce it back
+    clickScale = 0.72;
+    clickVel = 0.06;
+
+    const bx = e.clientX;
+    const by = e.clientY;
+
+    // 1) Spawn 10-14 mini 3D metallic/glass spheres radiating 360° with Z-axis perspective
+    const count = 11 + Math.floor(Math.random() * 4); // 11..14
+    for (let i = 0; i < count; i++) {
+      const baseAngle = (Math.PI * 2 * i) / count;
+      const angle = baseAngle + (Math.random() - 0.5) * 0.42;
+      const speed = 2.6 + Math.random() * 4.8;
+      // Positive vz flies toward viewer (grows), negative vz recedes (shrinks)
+      const vz = (Math.random() - 0.42) * 5.6;
+      burstParticles.push({
+        x: bx,
+        y: by,
+        z: 0,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - (0.4 + Math.random() * 0.9),
+        vz,
+        baseR: 2.5 + Math.random() * 4.1,
+        age: 0,
+        maxAge: 0.50 + Math.random() * 0.28,
+        tintShift: Math.random() // subtle hue/brightness variation per bead
+      });
+    }
+    if (burstParticles.length > 64) {
+      burstParticles.splice(0, burstParticles.length - 64);
+    }
+
+    // 2) Spawn expanding 3D specular shockwave ring at click point
+    shockwaves.push({
+      x: bx,
+      y: by,
+      age: 0,
+      maxAge: 0.46,
+      startR: isHovering ? 18 : 11,
+      endR: isHovering ? 74 : 58
+    });
+  }, { passive: true });
+
+  window.addEventListener('mouseup', () => {
+    if (!isPressed) return;
+    isPressed = false;
+    // Add lively upward spring kick on release
+    clickVel += 0.14;
+  }, { passive: true });
+
+  // Reusable high-craft 3D glass/metallic sphere renderer
+  function draw3DSphere(x, y, radius, alpha, db, stretch = 0, angle = 0, tintShift = 0.5) {
+    if (radius <= 0.35 || alpha <= 0.005) return;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
+
+    // 1) Floating soft drop shadow beneath sphere (unaligned with stretch for natural floor shadow)
+    const shOffX = radius * 0.24;
+    const shOffY = radius * 0.44;
+    const shR = radius * 1.16;
+    const shGrad = ctx.createRadialGradient(shOffX, shOffY, radius * 0.1, shOffX, shOffY, shR);
+    shGrad.addColorStop(0, mixRgba([10, 22, 42], [0, 0, 0], db, 0.28, 0.56));
+    shGrad.addColorStop(0.55, mixRgba([10, 22, 42], [0, 0, 0], db, 0.10, 0.22));
+    shGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = shGrad;
+    ctx.beginPath();
+    ctx.arc(shOffX, shOffY, shR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Apply subtle velocity-aligned elastic squash & stretch
+    if (stretch > 0.002) {
+      ctx.rotate(angle);
+      ctx.scale(1 + stretch, 1 / (1 + stretch * 0.85));
+      ctx.rotate(-angle);
+    }
+
+    // 2) Spherical 3D metallic/glass body shading (off-center studio key light top-left)
+    const lx = -radius * 0.34;
+    const ly = -radius * 0.36;
+    const bodyGrad = ctx.createRadialGradient(lx, ly, radius * 0.06, 0, 0, radius);
+
+    // Subtle per-bead variation so burst spheres sparkle like mixed navy/silver marbles
+    const lightMid = tintShift > 0.68 ? [118, 152, 198] : [54, 92, 146];
+    const lightCore = tintShift > 0.68 ? [34, 58, 96] : [15, 31, 56];
+    const lightDeep = [6, 15, 30];
+
+    const darkMid = tintShift > 0.68 ? [240, 246, 255] : [188, 214, 246];
+    const darkCore = tintShift > 0.68 ? [168, 200, 238] : [114, 156, 212];
+    const darkDeep = [42, 64, 98];
+
+    bodyGrad.addColorStop(0.00, mixRgb([238, 245, 255], [255, 255, 255], db));
+    bodyGrad.addColorStop(0.24, mixRgb(lightMid, darkMid, db));
+    bodyGrad.addColorStop(0.62, mixRgb(lightCore, darkCore, db));
+    bodyGrad.addColorStop(0.88, mixRgb(lightDeep, darkDeep, db));
+    // Bottom-right bounced studio rim light
+    bodyGrad.addColorStop(1.00, mixRgb([68, 108, 162], [198, 222, 252], db));
+
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 3) Crisp bottom-right rim reflection arc inside sphere
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.94, 0, Math.PI * 2);
+    ctx.clip();
+    const rimGrad = ctx.createRadialGradient(
+      radius * 0.45, radius * 0.48, radius * 0.05,
+      radius * 0.45, radius * 0.48, radius * 0.72
+    );
+    rimGrad.addColorStop(0, mixRgba([164, 204, 252], [255, 255, 255], db, 0.42, 0.55));
+    rimGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = rimGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 4) Glossy studio softbox specular highlight at top-left
+    ctx.save();
+    ctx.translate(-radius * 0.34, -radius * 0.36);
+    ctx.rotate(-Math.PI * 0.24);
+    const specGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, radius * 0.36);
+    specGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+    specGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0.42)');
+    specGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = specGrad;
+    ctx.scale(1.18, 0.72);
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 5) Micro glass edge stroke for crisp separation on any light/dark card
+    ctx.strokeStyle = mixRgba([255, 255, 255], [255, 255, 255], db, 0.28, 0.44);
+    ctx.lineWidth = Math.max(0.7, radius * 0.07);
+    ctx.beginPath();
+    ctx.arc(0, 0, radius - ctx.lineWidth * 0.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  let prevCursorTime = performance.now();
+
+  function renderCursorFrame(now) {
+    requestAnimationFrame(renderCursorFrame);
+    const dt = Math.min(0.05, (now - prevCursorTime) / 1000);
+    prevCursorTime = now;
+    const dtScale = dt * 60;
+
+    // Smooth theme sync (Light <-> Dark)
+    darkBlend = lerp(darkBlend, isDark ? 1 : 0, Math.min(1, 0.12 * dtScale));
+    cursorAlpha = lerp(cursorAlpha, visible ? 1 : 0, Math.min(1, 0.18 * dtScale));
+    hoverT = lerp(hoverT, isHovering ? 1 : 0, Math.min(1, 0.18 * dtScale));
+
+    // Inertial tracking (lerp) + velocity elastic deformation
+    const followLerp = Math.min(1, 0.24 * dtScale);
+    const dx = targetX - curX;
+    const dy = targetY - curY;
+    curX += dx * followLerp;
+    curY += dy * followLerp;
+
+    const speed = Math.hypot(dx, dy);
+    if (speed > 0.35) {
+      moveAngle = Math.atan2(dy, dx);
+    }
+    const targetStretch = Math.min(0.22, speed * 0.0044);
+    smoothStretch = lerp(smoothStretch, targetStretch, Math.min(1, 0.26 * dtScale));
+
+    // Damped spring physics for juicy click squash-and-bounce
+    const restScale = isPressed ? 0.76 : 1.0;
+    const springK = 0.28;
+    const damping = 0.72;
+    clickVel += (restScale - clickScale) * springK * dtScale;
+    clickVel *= Math.pow(damping, dtScale);
+    clickScale += clickVel * dtScale;
+    clickScale = Math.max(0.55, Math.min(1.38, clickScale));
+
+    ctx.setTransform(cDpr, 0, 0, cDpr, 0, 0);
+    ctx.clearRect(0, 0, cW, cH);
+
+    // 1) Draw & update shockwave light rings
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      const sw = shockwaves[i];
+      sw.age += dt;
+      const p = sw.age / sw.maxAge;
+      if (p >= 1) {
+        shockwaves.splice(i, 1);
+        continue;
+      }
+      const ease = 1 - Math.pow(1 - p, 3);
+      const r = lerp(sw.startR, sw.endR, ease);
+      const alpha = (1 - p) * (1 - p) * 0.85;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const ringGrad = ctx.createLinearGradient(sw.x - r, sw.y - r, sw.x + r, sw.y + r);
+      ringGrad.addColorStop(0, mixRgba([255, 255, 255], [255, 255, 255], darkBlend, 0.95, 1.0));
+      ringGrad.addColorStop(0.5, mixRgba([45, 84, 142], [140, 180, 232], darkBlend, 0.78, 0.90));
+      ringGrad.addColorStop(1, mixRgba([15, 31, 56], [232, 238, 248], darkBlend, 0.55, 0.72));
+
+      ctx.strokeStyle = ringGrad;
+      ctx.lineWidth = lerp(2.6, 0.6, ease);
+      ctx.shadowColor = mixRgba([54, 96, 152], [140, 180, 232], darkBlend, 0.35, 0.65);
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 2) Update & depth-sort 3D burst mini-spheres (Z-perspective + subtle gravity)
+    const focal = 190;
+    for (let i = burstParticles.length - 1; i >= 0; i--) {
+      const p = burstParticles[i];
+      p.age += dt;
+      if (p.age >= p.maxAge) {
+        burstParticles.splice(i, 1);
+        continue;
+      }
+      const drag = Math.pow(0.945, dtScale);
+      p.vx *= drag;
+      p.vy = p.vy * drag + 0.13 * dtScale; // subtle gravity
+      p.vz *= Math.pow(0.95, dtScale);
+
+      p.x += p.vx * dtScale;
+      p.y += p.vy * dtScale;
+      p.z += p.vz * dtScale;
+    }
+
+    if (burstParticles.length > 0) {
+      burstParticles.sort((a, b) => a.z - b.z);
+      for (let i = 0; i < burstParticles.length; i++) {
+        const p = burstParticles[i];
+        const lifeP = p.age / p.maxAge;
+        const persp = clamp01((focal / Math.max(55, focal - p.z)) / 2.2) * 2.2;
+        const r = Math.max(0.8, p.baseR * persp * (1 - lifeP * 0.45));
+        const alpha = Math.pow(1 - lifeP, 1.45);
+        draw3DSphere(p.x, p.y, r, alpha, darkBlend, 0, 0, p.tintShift);
+      }
+    }
+
+    // 3) Draw main 3D cursor sphere + interactive hover frosted-glass halo ring
+    if (cursorAlpha > 0.005) {
+      const baseR = lerp(10.0, 14.5, hoverT) * clickScale;
+
+      // Translucent glass halo ring smoothly wrapping sphere on hover
+      if (hoverT > 0.01) {
+        const haloR = lerp(baseR + 3, 25.5 * clickScale, hoverT);
+        ctx.save();
+        ctx.globalAlpha = cursorAlpha * hoverT * 0.92;
+
+        // Soft ambient glass fill
+        const fillGrad = ctx.createRadialGradient(curX, curY, baseR * 0.9, curX, curY, haloR);
+        fillGrad.addColorStop(0, mixRgba([54, 96, 152], [140, 180, 232], darkBlend, 0.04, 0.08));
+        fillGrad.addColorStop(1, mixRgba([54, 96, 152], [140, 180, 232], darkBlend, 0.14, 0.22));
+        ctx.fillStyle = fillGrad;
+        ctx.beginPath();
+        ctx.arc(curX, curY, haloR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp translucent glass rim
+        const rimG = ctx.createLinearGradient(curX - haloR, curY - haloR, curX + haloR, curY + haloR);
+        rimG.addColorStop(0, mixRgba([255, 255, 255], [255, 255, 255], darkBlend, 0.85, 0.92));
+        rimG.addColorStop(0.45, mixRgba([29, 53, 87], [140, 180, 232], darkBlend, 0.42, 0.65));
+        rimG.addColorStop(1, mixRgba([15, 31, 56], [232, 238, 248], darkBlend, 0.28, 0.45));
+        ctx.strokeStyle = rimG;
+        ctx.lineWidth = 1.65;
+        ctx.beginPath();
+        ctx.arc(curX, curY, haloR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      draw3DSphere(curX, curY, baseR, cursorAlpha, darkBlend, smoothStretch, moveAngle, 0.25);
+    }
+  }
+
+  requestAnimationFrame(renderCursorFrame);
+})();
