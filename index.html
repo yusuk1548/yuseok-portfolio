@@ -774,10 +774,10 @@
 
     .highlights-stage-row {
       display: grid;
-      grid-template-columns: 72px minmax(0, 1fr) 72px;
+      grid-template-columns: 48px minmax(0, 1fr) 48px;
       gap: 18px;
       align-items: stretch;
-      margin: 0 -28px;
+      margin: 0;
     }
 
     .hl-peek-card {
@@ -828,6 +828,8 @@
       justify-content: center;
       color: #f4f7fc;
     }
+
+    .hl-peek-card > * { pointer-events: none; }
 
     .hl-peek-chevron svg {
       width: 16px;
@@ -1053,9 +1055,9 @@
     .hl-dots-pill {
       display: inline-flex;
       align-items: center;
-      gap: 10px;
+      gap: 0;
       height: 44px;
-      padding: 0 20px;
+      padding: 0 10px;
       border-radius: 999px;
       background: color-mix(in srgb, var(--surface) 78%, transparent);
       border: 1px solid var(--border);
@@ -1067,35 +1069,34 @@
 
     .hl-dot-btn {
       appearance: none;
-      border: none;
-      background: color-mix(in srgb, var(--text) 24%, transparent);
-      width: 8px;
+      position: relative;
+      width: 28px;
+      height: 100%;
+      background: transparent;
+      border: 0;
+      padding: 0;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .hl-dot-btn::before, .hl-dot-fill {
+      content: '';
+      position: absolute;
+      top: calc(50% - 4px);
+      inset-inline: 10px;
       height: 8px;
       border-radius: 999px;
-      padding: 0;
-      cursor: pointer;
-      position: relative;
-      overflow: hidden;
-      transition: width 0.42s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease;
+      pointer-events: none;
     }
 
-    .hl-dot-btn:hover {
-      background: color-mix(in srgb, var(--text) 46%, transparent);
-    }
-
-    .hl-dot-btn.is-active {
-      width: 48px;
-      background: color-mix(in srgb, var(--text) 20%, transparent);
-    }
-
+    .hl-dot-btn::before { background: color-mix(in srgb, var(--text) 24%, transparent); }
+    .hl-dot-btn:hover::before { background: color-mix(in srgb, var(--text) 46%, transparent); }
+    .hl-dot-btn.is-active { width: 64px; }
+    .hl-dot-btn.is-active::before { background: color-mix(in srgb, var(--text) 48%, transparent); }
     .hl-dot-fill {
-      position: absolute;
-      inset: 0;
-      border-radius: 999px;
       background: var(--text);
       transform-origin: left center;
       transform: scaleX(0);
-      will-change: transform;
     }
 
     .hl-play-btn {
@@ -1555,7 +1556,7 @@
       .highlights-stage-row {
         grid-template-columns: 44px minmax(0, 1fr) 44px;
         gap: 12px;
-        margin: 0 -16px;
+        margin: 0;
       }
 
       .hl-peek-label {
@@ -1670,9 +1671,9 @@
       }
 
       .highlights-stage-row {
-        grid-template-columns: 18px minmax(0, 1fr) 18px;
+        grid-template-columns: 32px minmax(0, 1fr) 32px;
         gap: 8px;
-        margin: 0 -12px;
+        margin: 0;
       }
 
       .hl-peek-card {
@@ -1682,7 +1683,8 @@
       }
 
       .hl-peek-chevron {
-        display: none;
+        width: 26px;
+        height: 26px;
       }
 
       .hl-main-card {
@@ -1730,12 +1732,11 @@
 
       .hl-dots-pill {
         height: 40px;
-        padding: 0 16px;
-        gap: 8px;
+        padding: 0 6px;
       }
 
       .hl-dot-btn.is-active {
-        width: 40px;
+        width: 60px;
       }
 
       .hl-play-btn {

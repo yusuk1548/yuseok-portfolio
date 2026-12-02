@@ -78,10 +78,10 @@ const PROJECTS = [
     kicker: 'WEB APP 04 · RISK ASSESSMENT PWA',
     status: '부서 실무 도입',
     themeClass: 'theme-sif',
-    brand: 'SIF Master PWA',
+    brand: 'SIF Master 위험성평가',
     domain: 'sif-master-pwa.vercel.app',
     url: 'https://sif-master-pwa.vercel.app/',
-    title: 'SIF Master 일반 위험성평가 PWA',
+    title: 'SIF Master 위험성평가',
     subtitle: '소속 부서 실제 업무에 도입되어 활용 중인 현장 중심 위험성평가 앱',
     summary: '실무자가 실제 현장에서 업무를 수행하는 순서 그대로 화면을 설계해, 위험요인 발굴부터 개선대책 수립까지 매끄럽게 이어지는 PWA 웹앱입니다.',
     problem: '기존 위험성평가 도구는 현장 동선과 동떨어진 복잡한 양식 중심이어서 실무자들이 현장에서 즉시 기록하고 개선조치로 연결하는 데 부담이 컸습니다.',
@@ -1865,7 +1865,7 @@ requestAnimationFrame(animate);
 
 // =========================================================================
 // 7. SECTION 03: APPLE HIGHLIGHTS CAROUSEL + 3D IPHONE (iphone17.glb) STAGE
-//    - Auto-loads /screens/<id>.png with crisp bespoke 19.5:9 UI fallback
+//    - Auto-loads /screens/<id>.jpg with crisp bespoke 19.5:9 UI fallback
 //    - Planar UV normalization & DoubleSide fix for iphone17.glb Display mesh
 //    - 360° showcase flourish spin on slide change + mouse 3D tilt + raycast click
 //    - Frosted-glass progress pill, Play/Pause, peeking side cards & mobile swipe
@@ -2142,7 +2142,7 @@ requestAnimationFrame(animate);
     return tex;
   }
 
-  // Wrap any real screenshot (/screens/<id>.png) with top-aligned aspect-preserving cover crop
+  // Wrap any real screenshot (/screens/<id>.jpg) with top-aligned aspect-preserving cover crop
   function createCoveredScreenshotTexture(img, maxAniso) {
     const targetW = 1024;
     const targetH = 2216; // exact 19.5:9 iPhone 17 Pro display ratio
@@ -2240,7 +2240,7 @@ requestAnimationFrame(animate);
   pRimRight.position.set(5.4, 2.4, -2.8);
   phoneScene.add(pRimRight);
 
-  // Build fallback textures immediately + silently probe /screens/<id>.png for automatic drop-in
+  // Build fallback textures immediately + silently probe /screens/<id>.jpg for automatic drop-in
   const screenTextures = {};
   PROJECTS.forEach((proj) => {
     const fallbackTex = createFallbackAppTexture(proj);
@@ -2260,9 +2260,9 @@ requestAnimationFrame(animate);
       }
     };
     probe.onerror = () => {
-      // Quietly keep high-res procedural fallback UI until user places public/screens/<id>.png
+      // Quietly keep high-res procedural fallback UI until user places public/screens/<id>.jpg
     };
-    probe.src = `/screens/${proj.id}.png`;
+    probe.src = `/screens/${proj.id}.jpg`;
   });
 
   const phoneRoot = new THREE.Group();
@@ -2424,6 +2424,7 @@ requestAnimationFrame(animate);
     btn.appendChild(fill);
 
     btn.addEventListener('click', () => {
+      pauseForSelection();
       if (i === activeIndex) {
         slideProgress = 0;
         return;
@@ -2477,7 +2478,14 @@ requestAnimationFrame(animate);
     });
   }
 
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let cardMotion;
   let copySwapTimer = null;
+
+  function pauseForSelection() {
+    isAutoPlaying = false;
+    syncPlayPauseUI();
+  }
 
   function goToSlide(nextIdx, dir = 1, animateSpin = true) {
     const n = PROJECTS.length;
@@ -2490,14 +2498,23 @@ requestAnimationFrame(animate);
 
     // Smooth fade-up copy transition
     if (copySwapTimer) clearTimeout(copySwapTimer);
-    copyBlock.classList.add('is-fading');
+    cardMotion?.cancel();
+    if (!reduceMotion.matches) {
+      cardMotion = mainCard.animate([
+        { transform: 'translateX(0)', opacity: 1 },
+        { transform: 'translateX(' + (-dir * 30) + 'px)', opacity: 0.35, offset: 0.35 },
+        { transform: 'translateX(' + (dir * 44) + 'px)', opacity: 0.35, offset: 0.36 },
+        { transform: 'translateX(0)', opacity: 1 }
+      ], { duration: 470, easing: 'ease-in-out' });
+      copyBlock.classList.add('is-fading');
+    }
     copySwapTimer = setTimeout(() => {
       applySlideCopy(targetIdx);
       copyBlock.classList.remove('is-fading');
-    }, 170);
+    }, reduceMotion.matches ? 0 : 170);
 
     const nextId = PROJECTS[targetIdx].id;
-    if (animateSpin && phoneLoaded) {
+    if (animateSpin && phoneLoaded && !reduceMotion.matches) {
       // Trigger graceful 360° Apple showcase flourish spin and swap screen cleanly at mid-turn
       spinStartRotY = phoneRoot.rotation.y;
       spinTargetRotY = Math.round(spinStartRotY / (Math.PI * 2)) * Math.PI * 2 + dir * Math.PI * 2;
@@ -2516,8 +2533,12 @@ requestAnimationFrame(animate);
   updateDotsUI(0);
 
   // Peeking cards & detail modal actions
-  prevPeekBtn.addEventListener('click', () => goToSlide(activeIndex - 1, -1));
-  nextPeekBtn.addEventListener('click', () => goToSlide(activeIndex + 1, 1));
+  function selectNeighbor(dir) {
+    pauseForSelection();
+    goToSlide(activeIndex + dir, dir);
+  }
+  prevPeekBtn.addEventListener('click', () => selectNeighbor(-1));
+  nextPeekBtn.addEventListener('click', () => selectNeighbor(1));
   hlDetailBtn.addEventListener('click', () => openProjectModal(PROJECTS[activeIndex]));
 
   // Play / Pause toggle button
@@ -2568,7 +2589,7 @@ requestAnimationFrame(animate);
     const dx = e.changedTouches[0].clientX - swipeStartX;
     const dy = e.changedTouches[0].clientY - swipeStartY;
     if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-      goToSlide(activeIndex + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+      selectNeighbor(dx < 0 ? 1 : -1);
     }
   }, { passive: true });
 
