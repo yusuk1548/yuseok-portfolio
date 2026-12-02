@@ -973,6 +973,12 @@ const aboutEl = document.getElementById('about');
 // 4A. APPLE-STYLE SCROLL REVEAL (IntersectionObserver + Instant Nav Jump)
 // =========================================================================
 const revealEls = Array.from(document.querySelectorAll('.reveal'));
+// Preserve authored stagger delays so Replay can cleanly re-arm animations
+revealEls.forEach((el) => {
+  const inlineDelay = el.style.getPropertyValue('--reveal-delay') || '0ms';
+  el.dataset.origDelay = inlineDelay.trim();
+});
+
 let revealObserver = null;
 
 function markRevealed(el, instant = false) {
@@ -983,10 +989,12 @@ function markRevealed(el, instant = false) {
   el.classList.add('is-visible');
   if (revealObserver) revealObserver.unobserve(el);
 
-  const delayVal = instant ? 0 : (parseFloat(getComputedStyle(el).getPropertyValue('--reveal-delay')) || 0);
+  const delayVal = instant ? 0 : (parseFloat(el.style.getPropertyValue('--reveal-delay')) || 0);
   setTimeout(() => {
-    el.classList.add('is-settled');
-  }, delayVal + 850);
+    if (el.classList.contains('is-visible')) {
+      el.classList.add('is-settled');
+    }
+  }, delayVal + 900);
 }
 
 function revealSectionImmediately(sectionId) {
@@ -994,25 +1002,30 @@ function revealSectionImmediately(sectionId) {
   if (!target) return;
   const targets = target.querySelectorAll('.reveal');
   targets.forEach((el, i) => {
-    el.style.setProperty('--reveal-delay', `${Math.min(i * 45, 220)}ms`);
+    el.style.setProperty('--reveal-delay', `${Math.min(i * 65, 320)}ms`);
     markRevealed(el, false);
   });
 }
 
 function revealVisibleInViewport(forceInView = false) {
   const vh = window.innerHeight;
-  const cutoff = forceInView ? vh * 0.96 : vh * 0.72;
+  const cutoff = forceInView ? vh * 0.96 : vh * 0.58;
   revealEls.forEach((el) => {
     if (el.classList.contains('is-visible')) return;
     const rect = el.getBoundingClientRect();
-    // Fallback for fast scrolls, tall cards, or elements already above viewport
+    // Safety net for fast scroll jumps, tall elements, or already-passed sections
     if (rect.top <= cutoff) {
       markRevealed(el, rect.bottom < 0);
     }
   });
 }
 
-if ('IntersectionObserver' in window) {
+function armRevealObserver() {
+  if (!('IntersectionObserver' in window)) {
+    revealEls.forEach((el) => markRevealed(el, true));
+    return;
+  }
+  if (revealObserver) revealObserver.disconnect();
   revealObserver = new IntersectionObserver(
     (entries) => {
       entries.forEach((entry) => {
@@ -1022,15 +1035,36 @@ if ('IntersectionObserver' in window) {
       });
     },
     {
-      threshold: 0.12,
-      rootMargin: '0px 0px -60px 0px'
+      threshold: 0.1,
+      rootMargin: '0px 0px -50px 0px'
     }
   );
 
-  revealEls.forEach((el) => revealObserver.observe(el));
-} else {
-  revealEls.forEach((el) => markRevealed(el, true));
+  revealEls.forEach((el) => {
+    if (!el.classList.contains('is-visible')) {
+      revealObserver.observe(el);
+    }
+  });
 }
+
+function resetRevealsForReplay() {
+  revealEls.forEach((el) => {
+    el.classList.remove('is-visible', 'is-settled');
+    el.style.setProperty('--reveal-delay', el.dataset.origDelay || '0ms');
+  });
+  armRevealObserver();
+}
+
+// Wait one frame so initial opacity:0 / translateY(36px) paints cleanly before observing
+requestAnimationFrame(() => {
+  armRevealObserver();
+  if (window.location.hash) {
+    revealSectionImmediately(window.location.hash.replace(/^#/, ''));
+    revealVisibleInViewport(true);
+  } else if (window.scrollY > scrollTrack.offsetHeight * 0.5) {
+    revealVisibleInViewport(true);
+  }
+});
 
 // Guarantee immediate reveal when clicking floating nav tabs or jumping via URL hash
 navLinks.forEach((link) => {
@@ -1050,11 +1084,6 @@ window.addEventListener('hashchange', () => {
   if (id) revealSectionImmediately(id);
   revealVisibleInViewport(true);
 });
-
-if (window.location.hash) {
-  revealSectionImmediately(window.location.hash.replace(/^#/, ''));
-}
-revealVisibleInViewport(true);
 
 function updateScrollState() {
   const heroMax = Math.max(1, scrollTrack.offsetHeight - window.innerHeight);
@@ -1129,6 +1158,7 @@ function startSequence() {
   if (lidPivot) {
     lidPivot.rotation.x = LID_CLOSED_X;
   }
+  resetRevealsForReplay();
 }
 
 replayBtn.addEventListener('click', startSequence);

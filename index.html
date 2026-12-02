@@ -1516,13 +1516,10 @@
     /* Apple-style Scroll Reveal Motion */
     .reveal {
       opacity: 0;
-      transform: translateY(32px);
-      transition: opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1),
-                  transform 0.8s cubic-bezier(0.22, 1, 0.36, 1),
-                  background-color var(--theme-transition),
-                  border-color 0.3s ease,
-                  box-shadow 0.35s ease;
-      transition-delay: var(--reveal-delay, 0ms), var(--reveal-delay, 0ms), 0ms, 0ms, 0ms;
+      transform: translateY(36px);
+      transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+      transition-delay: var(--reveal-delay, 0ms);
       will-change: opacity, transform;
     }
 
@@ -1532,17 +1529,12 @@
     }
 
     .reveal.is-settled {
+      transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+                  background-color var(--theme-transition),
+                  border-color var(--theme-transition);
       transition-delay: 0ms;
       will-change: auto;
-    }
-
-    .project-card.reveal.is-visible:hover {
-      transform: translateY(-5px);
-      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
-                  border-color 0.3s ease,
-                  box-shadow 0.35s ease,
-                  background-color var(--theme-transition);
-      transition-delay: 0ms;
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -1990,8 +1982,8 @@
           </div>
 
           <div>
-            <h2 class="about-lead reveal" style="--reveal-delay: 150ms;">현장의 문제를 가장 먼저 정의하고,<br />AI와 웹 기술로 작동하는 해결책까지 직접 만듭니다.</h2>
-            <p class="about-desc reveal" style="--reveal-delay: 230ms;">
+            <h2 class="about-lead reveal" style="--reveal-delay: 170ms;">현장의 문제를 가장 먼저 정의하고,<br />AI와 웹 기술로 작동하는 해결책까지 직접 만듭니다.</h2>
+            <p class="about-desc reveal" style="--reveal-delay: 250ms;">
               8년 8개월간 작업환경측정과 제조업 보건관리 위탁 현장을 누비며 쌓아온 산업안전보건(EHS) 도메인 전문성에
               생성형 AI와 최신 웹 개발 스택을 결합해 왔습니다. 복잡한 법규 검토, 수작업 기술계산, 아날로그 점검 업무를
               실제 현장에서 즉시 쓸 수 있는 맞춤형 웹앱과 자동화 시스템으로 전환하며, 기업이 필요로 하는 어떤 과제든
@@ -1999,21 +1991,21 @@
             </p>
 
             <div class="kpi-strip">
-              <div class="kpi-box reveal" style="--reveal-delay: 120ms;">
+              <div class="kpi-box reveal" style="--reveal-delay: 330ms;">
                 <div class="kpi-num">8년 8개월+</div>
                 <div class="kpi-label">작업환경측정 · 제조업 보건관리 실무 경력</div>
               </div>
-              <div class="kpi-box reveal" style="--reveal-delay: 210ms;">
+              <div class="kpi-box reveal" style="--reveal-delay: 410ms;">
                 <div class="kpi-num">4종+</div>
                 <div class="kpi-label">직접 기획·개발·배포한 현장 맞춤형 웹앱</div>
               </div>
-              <div class="kpi-box reveal" style="--reveal-delay: 300ms;">
+              <div class="kpi-box reveal" style="--reveal-delay: 490ms;">
                 <div class="kpi-num">최우수상</div>
                 <div class="kpi-label">2025 안전보건공단 이사장상 · 75% 개선 성과</div>
               </div>
             </div>
 
-            <div class="skill-pills reveal" style="--reveal-delay: 340ms;">
+            <div class="skill-pills reveal" style="--reveal-delay: 570ms;">
               <span class="skill-pill">React</span>
               <span class="skill-pill">Next.js</span>
               <span class="skill-pill">TypeScript</span>
@@ -2158,7 +2150,7 @@
         </p>
       </div>
 
-      <div class="highlights-viewport reveal" style="--reveal-delay: 140ms;">
+      <div class="highlights-viewport reveal" style="--reveal-delay: 180ms;">
         <div class="highlights-stage-row">
           <!-- Peeking Previous Slide -->
           <button id="hlPrevPeek" class="hl-peek-card is-prev" type="button" aria-label="이전 웹앱 보기">
@@ -2209,7 +2201,7 @@
       </div>
 
       <!-- Apple Frosted-Glass Pill Control Bar -->
-      <div class="hl-controls reveal" style="--reveal-delay: 200ms;">
+      <div class="hl-controls reveal" style="--reveal-delay: 270ms;">
         <div id="hlDotsPill" class="hl-dots-pill" role="tablist" aria-label="웹앱 슬라이드 선택"></div>
         <button id="hlPlayPauseBtn" class="hl-play-btn" type="button" aria-label="자동 재생 일시정지" title="재생 / 일시정지">
           <svg id="hlIconPause" viewBox="0 0 24 24" aria-hidden="true">
