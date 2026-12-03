@@ -499,7 +499,7 @@ const renderer = new THREE.WebGLRenderer({
   alpha: true,
   powerPreference: 'high-performance'
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.94;
@@ -595,7 +595,7 @@ const waveUniforms = {
   uTime: { value: 0 },
   uColor: { value: new THREE.Color(isDark ? 0xebebf2 : 0x26262a) },
   uOpacity: { value: isDark ? 0.85 : 0.72 },
-  uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+  uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 1.5) },
   uMouse: { value: new THREE.Vector2(99.0, 99.0) },
   uMouseEnergy: { value: 0.0 }
 };
@@ -1035,8 +1035,9 @@ function armRevealObserver() {
       });
     },
     {
-      threshold: 0.1,
-      rootMargin: '0px 0px -50px 0px'
+      root: null,
+      threshold: 0.12,
+      rootMargin: '0px 0px -60px 0px'
     }
   );
 
@@ -1055,26 +1056,22 @@ function resetRevealsForReplay() {
   armRevealObserver();
 }
 
-// Wait one frame so initial opacity:0 / translateY(36px) paints cleanly before observing
+// Wait one frame so initial opacity:0 / translateY(42px) paints cleanly before observing
+// NEVER pre-attach .is-visible on initial load; only IntersectionObserver (or nav tab click) reveals!
 requestAnimationFrame(() => {
   armRevealObserver();
   if (window.location.hash) {
     revealSectionImmediately(window.location.hash.replace(/^#/, ''));
-    revealVisibleInViewport(true);
-  } else if (window.scrollY > scrollTrack.offsetHeight * 0.5) {
-    revealVisibleInViewport(true);
   }
 });
 
-// Guarantee immediate reveal when clicking floating nav tabs or jumping via URL hash
+// Exception: clicking floating nav tabs immediately reveals the target section so it never stalls blank
 navLinks.forEach((link) => {
   link.addEventListener('click', () => {
     const href = link.getAttribute('href') || '';
     if (href.startsWith('#')) {
       const targetId = href.slice(1);
       revealSectionImmediately(targetId);
-      setTimeout(() => revealVisibleInViewport(true), 350);
-      setTimeout(() => revealVisibleInViewport(true), 800);
     }
   });
 });
@@ -1082,15 +1079,15 @@ navLinks.forEach((link) => {
 window.addEventListener('hashchange', () => {
   const id = window.location.hash.replace(/^#/, '');
   if (id) revealSectionImmediately(id);
-  revealVisibleInViewport(true);
 });
 
 function updateScrollState() {
   const heroMax = Math.max(1, scrollTrack.offsetHeight - window.innerHeight);
   targetHeroP = Math.max(0, Math.min(1, window.scrollY / heroMax));
-  isHeroInView = window.scrollY < scrollTrack.offsetHeight + 120;
 
-  revealVisibleInViewport();
+  const aboutRect = aboutEl.getBoundingClientRect();
+  // Completely pause MacBook WebGL & portal redraw once #about reaches the viewport
+  isHeroInView = aboutRect.top > 16;
 
   // Global scroll progress bar
   const docMax = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
@@ -1098,7 +1095,6 @@ function updateScrollState() {
   scrollIndicatorFill.style.height = (docP * 100).toFixed(1) + '%';
 
   // Show floating nav ONLY once About section enters the upper viewport
-  const aboutRect = aboutEl.getBoundingClientRect();
   if (aboutRect.top <= window.innerHeight * 0.55 && introState !== 'preloader') {
     floatingNav.classList.add('is-visible');
   } else {
@@ -1233,7 +1229,7 @@ function handleViewportResize() {
   camera.aspect = vw / vh;
   camera.updateProjectionMatrix();
   renderer.setSize(vw, vh);
-  waveUniforms.uPixelRatio.value = Math.min(window.devicePixelRatio || 1, 2);
+  waveUniforms.uPixelRatio.value = Math.min(window.devicePixelRatio || 1, 1.5);
   framing = computeResponsiveFraming();
   updateScrollState();
 }
@@ -1327,11 +1323,14 @@ function animate(now) {
   const vectorFlyP = easeInOutCubic(clamp01((currentHeroP - 0.54) / 0.38));
   const vectorFadeOutP = easeInOutCubic(clamp01((currentHeroP - 0.72) / 0.20));
 
-  // Fade out 2K canvas ring/text cleanly during baton-pass (background stays pure var(--bg))
+  // Fade out 2K canvas ring/text cleanly during baton-pass (skip 2K texture upload once hidden!)
   const canvasPortalAlpha = 1 - handoffP;
   const portalParallaxDamp = 1 - zoomP;
-  drawPortalScreen(elapsed, smoothMouseX, smoothMouseY, canvasPortalAlpha, portalParallaxDamp);
-  screenTexture.needsUpdate = true;
+  const needPortalRedraw = canvasPortalAlpha > 0.002 || Math.abs(themeBlend - (isDark ? 1 : 0)) > 0.005 || stageFadeOutP < 0.99;
+  if (needPortalRedraw && stageFadeOutP < 0.995) {
+    drawPortalScreen(elapsed, smoothMouseX, smoothMouseY, canvasPortalAlpha, portalParallaxDamp);
+    screenTexture.needsUpdate = true;
+  }
 
   // Lid smoothly opens automatically, and levels to exact 90° vertical during zoom-in
   if (lidPivot) {
@@ -1489,7 +1488,10 @@ function animate(now) {
   // Seamless dissolve of 3D WebGL canvas into pure var(--bg) once bezels have cleared
   webglCanvas.style.opacity = (1 - stageFadeOutP).toFixed(3);
 
-  renderer.render(scene, camera);
+  // Skip WebGL render completely once fully dissolved (0% GPU cost while transitioning to #about)
+  if (stageFadeOutP < 0.995) {
+    renderer.render(scene, camera);
+  }
 }
 
 requestAnimationFrame(animate);
@@ -1510,14 +1512,16 @@ requestAnimationFrame(animate);
 
   let cW = window.innerWidth;
   let cH = window.innerHeight;
-  let cDpr = Math.min(window.devicePixelRatio || 1, 2);
+  let cDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  let cursorDirty = true;
 
   function resizeCursorCanvas() {
     cW = window.innerWidth;
     cH = window.innerHeight;
-    cDpr = Math.min(window.devicePixelRatio || 1, 2);
+    cDpr = Math.min(window.devicePixelRatio || 1, 1.5);
     cursorCanvas.width = Math.floor(cW * cDpr);
     cursorCanvas.height = Math.floor(cH * cDpr);
+    cursorDirty = true;
   }
   resizeCursorCanvas();
   window.addEventListener('resize', resizeCursorCanvas);
@@ -1741,10 +1745,31 @@ requestAnimationFrame(animate);
     const followLerp = Math.min(1, 0.24 * dtScale);
     const dx = targetX - curX;
     const dy = targetY - curY;
+    const speed = Math.hypot(dx, dy);
+    const targetDark = isDark ? 1 : 0;
+    const targetAlpha = visible ? 1 : 0;
+    const targetHover = isHovering ? 1 : 0;
+    const restScale = isPressed ? 0.76 : 1.0;
+
+    // Idle sleep: skip full-screen canvas clear/redraw when mouse & animations are completely at rest!
+    const isIdle =
+      !cursorDirty &&
+      speed < 0.08 &&
+      smoothStretch < 0.002 &&
+      Math.abs(clickScale - restScale) < 0.002 &&
+      Math.abs(clickVel) < 0.002 &&
+      Math.abs(hoverT - targetHover) < 0.004 &&
+      Math.abs(cursorAlpha - targetAlpha) < 0.004 &&
+      Math.abs(darkBlend - targetDark) < 0.004 &&
+      burstParticles.length === 0 &&
+      shockwaves.length === 0;
+
+    if (isIdle) return;
+    cursorDirty = false;
+
     curX += dx * followLerp;
     curY += dy * followLerp;
 
-    const speed = Math.hypot(dx, dy);
     if (speed > 0.35) {
       moveAngle = Math.atan2(dy, dx);
     }
@@ -1752,7 +1777,6 @@ requestAnimationFrame(animate);
     smoothStretch = lerp(smoothStretch, targetStretch, Math.min(1, 0.26 * dtScale));
 
     // Damped spring physics for juicy click squash-and-bounce
-    const restScale = isPressed ? 0.76 : 1.0;
     const springK = 0.28;
     const damping = 0.72;
     clickVel += (restScale - clickScale) * springK * dtScale;
@@ -2182,7 +2206,7 @@ requestAnimationFrame(animate);
     alpha: true,
     powerPreference: 'high-performance'
   });
-  phoneRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  phoneRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   phoneRenderer.toneMapping = THREE.ACESFilmicToneMapping;
   phoneRenderer.toneMappingExposure = 1.02;
   phoneRenderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -2657,7 +2681,7 @@ requestAnimationFrame(animate);
           }
         });
       },
-      { rootMargin: '220px 0px' }
+      { rootMargin: '60px 0px' }
     );
     phoneVisObserver.observe(projectsSection);
   } else {
