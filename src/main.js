@@ -241,8 +241,11 @@ if (window.matchMedia) {
 //    - Matches var(--bg) (#f6f6f2 / #151517) 1:1 for seamless vector handoff
 // =========================================================================
 const portalCanvas = document.createElement('canvas');
-portalCanvas.width = 2048;
-portalCanvas.height = 1280;
+const portalWidth = 2048;
+const portalHeight = 1280;
+const portalScale = 0.5;
+portalCanvas.width = portalWidth * portalScale;
+portalCanvas.height = portalHeight * portalScale;
 const pCtx = portalCanvas.getContext('2d');
 
 // Physical MacBook Pro 14" display aspect ratio is 30.076 / 19.32 = 1.5567,
@@ -286,8 +289,9 @@ const LIGHT_ACCENT = [54, 96, 152];  // #366098
 const DARK_ACCENT = [140, 180, 232]; // #8cb4e8
 
 function drawPortalScreen(t, mx = 0, my = 0, contentAlpha = 1, parallaxDamp = 1) {
-  const w = portalCanvas.width;
-  const h = portalCanvas.height;
+  const w = portalWidth;
+  const h = portalHeight;
+  pCtx.setTransform(portalScale, 0, 0, portalScale, 0, 0);
   const tb = themeBlend;
 
   // 1) Pure theme-matched background (1:1 identical to var(--bg))
@@ -360,9 +364,9 @@ function drawPortalScreen(t, mx = 0, my = 0, contentAlpha = 1, parallaxDamp = 1)
   // Soft studio drop shadow underneath ring
   pCtx.save();
   pCtx.shadowColor = mixRgba([10, 22, 42], [0, 0, 0], tb, 0.24, 0.58);
-  pCtx.shadowBlur = 42;
-  pCtx.shadowOffsetX = -mx * 8 * pScale;
-  pCtx.shadowOffsetY = 16 - my * 6 * pScale;
+  pCtx.shadowBlur = 42 * portalScale;
+  pCtx.shadowOffsetX = -mx * 8 * pScale * portalScale;
+  pCtx.shadowOffsetY = (16 - my * 6 * pScale) * portalScale;
 
   const metalGrad = pCtx.createLinearGradient(-R * 0.78, -R * 0.80, R * 0.78, R * 0.80);
   metalGrad.addColorStop(0, mixRgb(LIGHT_RING_HI, DARK_RING_HI, tb));
@@ -466,7 +470,7 @@ function drawPortalScreen(t, mx = 0, my = 0, contentAlpha = 1, parallaxDamp = 1)
   let cursorX = -totalW * 0.5;
 
   pCtx.shadowColor = mixRgba([15, 31, 56], [0, 0, 0], tb, 0.11, 0.44);
-  pCtx.shadowBlur = 18;
+  pCtx.shadowBlur = 18 * portalScale;
   pCtx.shadowOffsetY = 5;
 
   pCtx.font = fontMain;
@@ -683,9 +687,9 @@ scene.add(particleWave);
 // 3C. High-Detail 14" MacBook Pro (public/macbook.glb)
 const screenTexture = new THREE.CanvasTexture(portalCanvas);
 screenTexture.colorSpace = THREE.SRGBColorSpace;
-screenTexture.minFilter = THREE.LinearMipmapLinearFilter;
+screenTexture.minFilter = THREE.LinearFilter;
 screenTexture.magFilter = THREE.LinearFilter;
-screenTexture.generateMipmaps = true;
+screenTexture.generateMipmaps = false;
 screenTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
 // New macbook.glb display mesh ('Object_107') uses glTF UV convention (v=0 top, v=1 bottom),
 // so flipY = false renders the 2K portal ring canvas upright and un-mirrored 1:1.
@@ -1089,18 +1093,6 @@ function updateScrollState() {
   // Completely pause MacBook WebGL & portal redraw once #about reaches the viewport
   isHeroInView = aboutRect.top > 16;
 
-  // Global scroll progress bar
-  const docMax = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-  const docP = Math.max(0, Math.min(1, window.scrollY / docMax));
-  scrollIndicatorFill.style.height = (docP * 100).toFixed(1) + '%';
-
-  // Show floating nav ONLY once About section enters the upper viewport
-  if (aboutRect.top <= window.innerHeight * 0.55 && introState !== 'preloader') {
-    floatingNav.classList.add('is-visible');
-  } else {
-    floatingNav.classList.remove('is-visible');
-  }
-
   // Viewport-relative active tab calculation
   const triggerLine = window.innerHeight * 0.38;
   let activeId = sectionIds[0];
@@ -1116,6 +1108,18 @@ function updateScrollState() {
     }
   }
 
+  // Global scroll progress bar
+  const docMax = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+  const docP = Math.max(0, Math.min(1, window.scrollY / docMax));
+  scrollIndicatorFill.style.height = (docP * 100).toFixed(1) + '%';
+
+  // Show floating nav ONLY once About section enters the upper viewport
+  if (aboutRect.top <= window.innerHeight * 0.55 && introState !== 'preloader') {
+    floatingNav.classList.add('is-visible');
+  } else {
+    floatingNav.classList.remove('is-visible');
+  }
+
   navLinks.forEach((link) => {
     if (link.getAttribute('href') === '#' + activeId) {
       link.classList.add('is-active');
@@ -1125,7 +1129,15 @@ function updateScrollState() {
   });
 }
 
-window.addEventListener('scroll', updateScrollState, { passive: true });
+let scrollFramePending = false;
+window.addEventListener('scroll', () => {
+  if (scrollFramePending) return;
+  scrollFramePending = true;
+  requestAnimationFrame(() => {
+    scrollFramePending = false;
+    updateScrollState();
+  });
+}, { passive: true });
 updateScrollState();
 
 backToTopBtn.addEventListener('click', () => {
@@ -1250,6 +1262,10 @@ const projectedCenter = new THREE.Vector3();
 //    - 2048x1280 titanium/sapphire portal -> 4K SVG+HTML vector baton-pass
 //    - Rapid particle wave fade-out & visible=false for 0% screen bleed-through
 // =========================================================================
+let lastPortalUpdate = -Infinity;
+let lastPortalAlpha = 1;
+let lastShadowPose = null;
+renderer.shadowMap.autoUpdate = false;
 let lastTime = performance.now();
 let elapsed = 0;
 
@@ -1326,8 +1342,13 @@ function animate(now) {
   // Fade out 2K canvas ring/text cleanly during baton-pass (skip 2K texture upload once hidden!)
   const canvasPortalAlpha = 1 - handoffP;
   const portalParallaxDamp = 1 - zoomP;
-  const needPortalRedraw = canvasPortalAlpha > 0.002 || Math.abs(themeBlend - (isDark ? 1 : 0)) > 0.005 || stageFadeOutP < 0.99;
+  const portalVisible = canvasPortalAlpha > 0.002;
+  const needPortalRedraw = (portalVisible && now - lastPortalUpdate >= 1000 / 20)
+    || Math.abs(canvasPortalAlpha - lastPortalAlpha) > 0.05
+    || (!portalVisible && lastPortalAlpha > 0.002);
   if (needPortalRedraw && stageFadeOutP < 0.995) {
+    lastPortalUpdate = now;
+    lastPortalAlpha = canvasPortalAlpha;
     drawPortalScreen(elapsed, smoothMouseX, smoothMouseY, canvasPortalAlpha, portalParallaxDamp);
     screenTexture.needsUpdate = true;
   }
@@ -1436,7 +1457,7 @@ function animate(now) {
 
       const camDist = Math.max(0.15, camera.position.z - screenWorldCenter.z);
       const visibleH = 2 * camDist * tanHalfFov;
-      const ringWorldRadius = scaledScreenH * (CANVAS_RING_RADIUS / portalCanvas.height);
+      const ringWorldRadius = scaledScreenH * (CANVAS_RING_RADIUS / portalHeight);
       const projectedRingRadiusPx = (ringWorldRadius / visibleH) * vh;
 
       // Vector stage base ring radius = 220px -> exact 1:1 handoff scale, then smooth 4K portal expansion
@@ -1490,6 +1511,16 @@ function animate(now) {
 
   // Skip WebGL render completely once fully dissolved (0% GPU cost while transitioning to #about)
   if (stageFadeOutP < 0.995) {
+    // Camera motion and the animated display do not move the shadow casters.
+    const lid = lidPivot?.rotation.x ?? 0;
+    const rot = macbookGroup.rotation;
+    if (modelReady && (!lastShadowPose || Math.abs(lid - lastShadowPose.lid) > 0.02
+        || Math.abs(rot.x - lastShadowPose.x) > 0.02 || Math.abs(rot.y - lastShadowPose.y) > 0.02
+        || Math.abs(macbookGroup.position.y - lastShadowPose.yPos) > 0.025
+        || macbookGroup.scale.x !== lastShadowPose.scale)) {
+      renderer.shadowMap.needsUpdate = true;
+      lastShadowPose = { lid, x: rot.x, y: rot.y, yPos: macbookGroup.position.y, scale: macbookGroup.scale.x };
+    }
     renderer.render(scene, camera);
   }
 }
@@ -1894,7 +1925,7 @@ requestAnimationFrame(animate);
 //    - 360° showcase flourish spin on slide change + mouse 3D tilt + raycast click
 //    - Frosted-glass progress pill, Play/Pause, peeking side cards & mobile swipe
 // =========================================================================
-(function initAppleHighlightsShowcase() {
+function initAppleHighlightsShowcase() {
   const projectsSection = document.getElementById('projects');
   const phoneCanvas = document.getElementById('iphone-webgl-canvas');
   const phoneStage = document.getElementById('hlPhoneStage');
@@ -2752,4 +2783,16 @@ requestAnimationFrame(animate);
   }
 
   requestAnimationFrame(renderPhoneLoop);
-})();
+}
+
+const projectsPreview = document.getElementById('projects');
+if (projectsPreview && 'IntersectionObserver' in window) {
+  const preloadPhone = new IntersectionObserver(entries => {
+    if (!entries.some(entry => entry.isIntersecting)) return;
+    preloadPhone.disconnect();
+    initAppleHighlightsShowcase();
+  }, { rootMargin: '500px 0px' });
+  preloadPhone.observe(projectsPreview);
+} else {
+  initAppleHighlightsShowcase();
+}
