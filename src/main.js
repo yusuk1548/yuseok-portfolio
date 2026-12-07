@@ -779,6 +779,60 @@ dracoLoader.setDecoderPath('/draco/');
 const gltfLoader = new GLTFLoader();
 gltfLoader.setDRACOLoader(dracoLoader);
 
+// High-res (1024x256) transparent metallic SAMSUNG engraving CanvasTexture for outer closed lid
+function createSamsungLidLogoTexture(maxAniso) {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, c.width, c.height);
+
+  const text = 'SAMSUNG';
+  const fontStack = "'Pretendard', 'Montserrat', 'Helvetica Neue', 'Arial Black', sans-serif";
+  ctx.font = `800 116px ${fontStack}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // Precision wide-tracked geometric uppercase lettering (Samsung Galaxy Book wordmark proportion)
+  const tracking = 28;
+  const chars = Array.from(text);
+  const widths = chars.map((ch) => ctx.measureText(ch).width);
+  const totalW = widths.reduce((sum, w) => sum + w, 0) + tracking * (chars.length - 1);
+  const startX = (c.width - totalW) * 0.5;
+  const centerY = c.height * 0.52;
+
+  const drawTracked = (offsetX, offsetY, fillStyle) => {
+    ctx.fillStyle = fillStyle;
+    let x = startX + offsetX;
+    for (let i = 0; i < chars.length; i++) {
+      ctx.fillText(chars[i], x + widths[i] * 0.5, centerY + offsetY);
+      x += widths[i] + tracking;
+    }
+  };
+
+  // Subtle laser-etched micro recess shadow (top-left) & specular chamfer highlight (bottom-right)
+  drawTracked(-1.5, -1.8, 'rgba(18, 24, 34, 0.52)');
+  drawTracked(1.5, 1.8, 'rgba(255, 255, 255, 0.58)');
+
+  // Brushed smoked-silver chrome fill for crisp studio contrast on anodized silver aluminum lid
+  const chromeGrad = ctx.createLinearGradient(0, centerY - 60, 0, centerY + 60);
+  chromeGrad.addColorStop(0.00, '#8d97a8');
+  chromeGrad.addColorStop(0.35, '#5a6372');
+  chromeGrad.addColorStop(0.55, '#4c5564');
+  chromeGrad.addColorStop(0.85, '#7c8697');
+  chromeGrad.addColorStop(1.00, '#a8b3c4');
+  drawTracked(0, 0, chromeGrad);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.flipY = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
 gltfLoader.load(
   '/laptop.glb',
   (gltf) => {
@@ -820,6 +874,7 @@ gltfLoader.load(
         obj.position.z += 0.00025;
         obj.material = new THREE.MeshBasicMaterial({
           map: screenTexture,
+          color: 0x242428,
           toneMapped: false,
           polygonOffset: true,
           polygonOffsetFactor: -1,
@@ -880,8 +935,34 @@ gltfLoader.load(
     });
 
     // 2) Bind native mechanical hinge node ('Screen Frame' pivot sits at exact hinge line)
+    //    and attach precision metallic 'SAMSUNG' engraving flush on the outer closed lid center
     const screenFrameNode = model.getObjectByName('Screen Frame');
     if (screenFrameNode) {
+      const lidLogoGeo = new THREE.PlaneGeometry(0.128, 0.032);
+      const lidLogoMat = new THREE.MeshStandardMaterial({
+        map: createSamsungLidLogoTexture(renderer.capabilities.getMaxAnisotropy()),
+        color: 0xdbe3f0,
+        metalness: 0.92,
+        roughness: 0.18,
+        envMapIntensity: 1.55,
+        transparent: true,
+        alphaTest: 0.02,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2
+      });
+      const lidLogoMesh = new THREE.Mesh(lidLogoGeo, lidLogoMat);
+      lidLogoMesh.name = 'SamsungLidEngraving';
+      // Outer aluminum lid surface sits at Z = -0.0043, X in [-0.1677..0.1677], Y in [0.0021..0.2420]
+      lidLogoMesh.position.set(0, 0.1220, -0.00455);
+      // Rotate 180 deg around X so normal points outward (-Z -> World +Y when closed)
+      // and 'SAMSUNG' reads upright left-to-right from the front during the closed 360° spin
+      lidLogoMesh.rotation.set(Math.PI, 0, 0);
+      lidLogoMesh.castShadow = false;
+      lidLogoMesh.receiveShadow = false;
+      screenFrameNode.add(lidLogoMesh);
+
       lidPivot = screenFrameNode;
       // Preserve authored open angle (~77.83 deg local -> ~102.2 deg open) and start flat closed
       if (Number.isFinite(lidPivot.rotation.x) && lidPivot.rotation.x > 0.5 && lidPivot.rotation.x < 1.55) {
@@ -1200,12 +1281,19 @@ function startSequence() {
   if (lidPivot) {
     lidPivot.rotation.x = LID_CLOSED_X;
   }
+  if (screenMesh && screenMesh.material && screenMesh.material.color) {
+    screenMesh.material.color.setScalar(0.14);
+  }
+  lastPortalAlpha = -1;
+  lastShadowPose = null;
   resetRevealsForReplay();
 }
 
 replayBtn.addEventListener('click', startSequence);
 
 function easeOutCubic(x) { return 1 - Math.pow(1 - x, 3); }
+function easeOutQuart(x) { return 1 - Math.pow(1 - x, 4); }
+function easeOutQuint(x) { return 1 - Math.pow(1 - x, 5); }
 function easeInOutCubic(x) { return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; }
 function clamp01(x) { return Math.max(0, Math.min(1, x)); }
 function lerp(a, b, t) { return a + (b - a) * t; }
@@ -1347,23 +1435,32 @@ function animate(now) {
   smoothMouseEnergy = lerp(smoothMouseEnergy, targetMouseEnergy, 0.10);
   currentHeroP = lerp(currentHeroP, targetHeroP, 0.12);
 
-  // Automatic intro sequence (independent of scroll, starts right after preloader):
-  // 0.00s -> 1.00s: MacBook sweeps in from sleek 3/4 angle to front center
-  // 0.14s -> 1.44s: MacBook lid smoothly opens from closed to full open!
+  // Samsung Unpacked–style 360° cinematic spin + lid unfold intro (~2.25s, independent of scroll):
+  // 0.00s -> 1.35s: Closed laptop rises (scale 0.82 -> 1.0) & executes sleek 360° Y-axis spin
+  //                 with dynamic X/Z tilt showcasing the gleaming SAMSUNG metallic lid engraving
+  // 0.85s -> 2.15s: Spin glides into front center while lid unfolds smoothly to full open,
+  //                 AI × EHS portal screen powers on (0 -> 1), and hero headline fades in
+  const INTRO_TOTAL_SEC = 2.25;
   let introElapsed = 0;
   if (introState === 'entering') {
     introElapsed = (now - introStartTime) / 1000;
-    if (introElapsed >= 1.55) introState = 'ready';
+    if (introElapsed >= INTRO_TOTAL_SEC) introState = 'ready';
   } else if (introState === 'ready') {
-    introElapsed = 1.55;
+    introElapsed = INTRO_TOTAL_SEC;
   }
 
-  const enterT = easeOutCubic(clamp01(introElapsed / 1.0));
-  const autoOpenP = easeInOutCubic(clamp01((introElapsed - 0.14) / 1.30));
+  const spinP = clamp01(introElapsed / 1.35);
+  const spinEase = easeOutQuint(spinP);
+  const scaleEase = easeOutQuart(spinP);
+  const lidShowcaseHold = 1 - easeOutQuart(clamp01((introElapsed - 0.55) / 1.05));
+  const autoOpenP = easeInOutCubic(clamp01((introElapsed - 0.85) / 1.30));
+  const screenPowerP = easeOutCubic(clamp01((introElapsed - 0.90) / 0.80));
+  const screenPortalFadeP = easeOutCubic(clamp01((introElapsed - 0.95) / 1.05));
+  const parallaxReadyT = easeOutCubic(clamp01((introElapsed - 1.35) / 0.80));
 
   // Scroll choreography:
   // 0.04 -> 0.22: Particle wave rapidly fades to 0 & visible=false (zero dots bleed onto screen!)
-  // 0.06 -> 0.68: Camera zooms cleanly into MacBook display until all 4 bezels leave viewport
+  // 0.06 -> 0.68: Camera zooms cleanly into laptop display until all 4 bezels leave viewport
   // 0.44 -> 0.56: Pixel-matched baton-pass from 2K Canvas -> 4K Vector SVG + HTML overlay
   // 0.62 -> 0.74: WebGL canvas dissolves seamlessly into pure var(--bg)
   // 0.54 -> 0.92: 4K Vector ring & HTML "AI × EHS" expand smoothly & fade to 0 -> #about
@@ -1373,12 +1470,16 @@ function animate(now) {
   const vectorFlyP = easeInOutCubic(clamp01((currentHeroP - 0.54) / 0.38));
   const vectorFadeOutP = easeInOutCubic(clamp01((currentHeroP - 0.72) / 0.20));
 
-  // Fade out 2K canvas ring/text cleanly during baton-pass (skip 2K texture upload once hidden!)
-  const canvasPortalAlpha = 1 - handoffP;
+  // Screen powers on softly as the lid unfolds, then hands off cleanly to 4K vector during scroll zoom
+  if (screenMesh && screenMesh.material && screenMesh.material.color) {
+    const screenLum = lerp(0.14, 1.0, screenPowerP);
+    screenMesh.material.color.setScalar(screenLum);
+  }
+  const canvasPortalAlpha = screenPortalFadeP * (1 - handoffP);
   const portalParallaxDamp = 1 - zoomP;
   const portalVisible = canvasPortalAlpha > 0.002;
   const needPortalRedraw = (portalVisible && now - lastPortalUpdate >= 1000 / 20)
-    || Math.abs(canvasPortalAlpha - lastPortalAlpha) > 0.05
+    || Math.abs(canvasPortalAlpha - lastPortalAlpha) > 0.04
     || (!portalVisible && lastPortalAlpha > 0.002);
   if (needPortalRedraw && stageFadeOutP < 0.995) {
     lastPortalUpdate = now;
@@ -1387,27 +1488,33 @@ function animate(now) {
     screenTexture.needsUpdate = true;
   }
 
-  // Lid smoothly opens automatically, and levels to exact 90° vertical during zoom-in
+  // Lid stays closed during the 360° spin, unfolds smoothly (0.85s -> 2.15s), and levels to 90° on zoom-in
   if (lidPivot) {
     const targetOpenX = lerp(LID_OPEN_X, LID_ZOOM_VERTICAL_X, zoomP);
     lidPivot.rotation.x = lerp(LID_CLOSED_X, targetOpenX, autoOpenP);
   }
 
-  const parallaxWeight = (1 - zoomP) * enterT;
-  const macY = lerp(framing.macOpenY - 0.08, framing.macOpenY, autoOpenP);
-  macbookGroup.scale.setScalar(framing.macScale);
+  const parallaxWeight = (1 - zoomP) * parallaxReadyT;
+  const spinArcLift = Math.sin(spinP * Math.PI);
+  const introScaleMult = lerp(0.82, 1.0, scaleEase);
+  const macY = framing.macOpenY + lerp(-0.28, 0, scaleEase) + spinArcLift * 0.16;
+  macbookGroup.scale.setScalar(framing.macScale * introScaleMult);
   macbookGroup.position.set(
     smoothMouseX * 0.10 * parallaxWeight,
     macY + smoothMouseY * -0.035 * parallaxWeight,
     0
   );
 
-  // Slight Apple-ad top-down keyboard angle at rest; levels to 0° during screen zoom-in
-  const baseTiltX = lerp(lerp(0.18, 0.14, autoOpenP), 0.0, zoomP);
+  // Dynamic Unpacked tilt: tilts forward (~31°) during closed 360° spin so SAMSUNG lid gleams under studio light,
+  // banks subtly along Z mid-spin, settles into crisp product angle (0.14 rad), and levels to 0° during zoom-in
+  const introTiltX = lerp(0.14, 0.54, lidShowcaseHold);
+  const baseTiltX = lerp(introTiltX, 0.0, zoomP);
+  const introSpinY = lerp(-Math.PI * 2, 0, spinEase);
+  const introRollZ = spinArcLift * -0.14;
   macbookGroup.rotation.set(
     baseTiltX + smoothMouseY * 0.05 * parallaxWeight,
-    lerp(-0.52, 0, enterT) + smoothMouseX * 0.11 * parallaxWeight,
-    lerp(-0.04, 0, enterT) - smoothMouseX * 0.018 * parallaxWeight
+    introSpinY + smoothMouseX * 0.11 * parallaxWeight,
+    introRollZ - smoothMouseX * 0.018 * parallaxWeight
   );
 
   // Rapid early fade-out & complete hide of diagonal particle wave so 0 dots bleed during zoom
@@ -1531,8 +1638,8 @@ function animate(now) {
     }
   }
 
-  // Hero headline fades in smoothly as MacBook opens, fades out cleanly on scroll zoom
-  const introCopyFade = easeOutCubic(clamp01((introElapsed - 0.12) / 0.65));
+  // Hero headline fades in smoothly as the lid unfolds and AI × EHS portal powers on
+  const introCopyFade = easeOutCubic(clamp01((introElapsed - 1.10) / 0.85));
   const zoomCopyFade = 1 - clamp01((currentHeroP - 0.08) / 0.26);
   const copyOpacity = introCopyFade * zoomCopyFade;
 
