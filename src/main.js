@@ -248,9 +248,11 @@ portalCanvas.width = portalWidth * portalScale;
 portalCanvas.height = portalHeight * portalScale;
 const pCtx = portalCanvas.getContext('2d');
 
-// Physical MacBook Pro 14" display aspect ratio is 30.076 / 19.32 = 1.5567,
+// Physical laptop.glb display aspect ratio is 1.3142 / 0.8742 = 1.5033,
 // while canvas is 2048 / 1280 = 1.60 -> subtle X scale keeps the ring a 100% true circle in 3D
-const SCREEN_ASPECT_COMP = (2048 / 1280) / 1.5567;
+const LAPTOP_SCREEN_LOCAL_W = 1.3142;
+const LAPTOP_SCREEN_LOCAL_H = 0.8742;
+const SCREEN_ASPECT_COMP = (2048 / 1280) / (LAPTOP_SCREEN_LOCAL_W / LAPTOP_SCREEN_LOCAL_H);
 const CANVAS_RING_RADIUS = 350; // 350 / 1280 = 0.2734375 of display height
 
 // 4K Vector Baton-Pass Overlay DOM refs
@@ -684,16 +686,16 @@ particleWave.position.set(0.0, 0.12, -3.8);
 particleWave.rotation.set(0.14, 0.04, -0.46);
 scene.add(particleWave);
 
-// 3C. High-Detail 14" MacBook Pro (public/macbook.glb)
+// 3C. Modern Galaxy Book–Style Laptop (public/laptop.glb)
 const screenTexture = new THREE.CanvasTexture(portalCanvas);
 screenTexture.colorSpace = THREE.SRGBColorSpace;
 screenTexture.minFilter = THREE.LinearFilter;
 screenTexture.magFilter = THREE.LinearFilter;
 screenTexture.generateMipmaps = false;
 screenTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
-// New macbook.glb display mesh ('Object_107') uses glTF UV convention (v=0 top, v=1 bottom),
-// so flipY = false renders the 2K portal ring canvas upright and un-mirrored 1:1.
-screenTexture.flipY = false;
+// Dedicated flush PlaneGeometry screen mesh uses standard UV (v=1 top, v=0 bottom),
+// so flipY = true renders the 2K portal ring canvas upright and un-mirrored 1:1.
+screenTexture.flipY = true;
 
 function createContactShadowTexture() {
   const c = document.createElement('canvas');
@@ -753,17 +755,23 @@ floorShadowPlane.position.set(0, -0.010, 0);
 floorShadowPlane.receiveShadow = true;
 macbookGroup.add(floorShadowPlane);
 
-// References discovered & bound dynamically from macbook.glb
+// References discovered & bound dynamically from laptop.glb
 let lidPivot = null;
 let screenMesh = null;
 const screenLocalCenter = new THREE.Vector3();
 const screenWorldCenter = new THREE.Vector3();
 
-// Exact rotation offsets around the re-pivoted mechanical hinge axis of RcexTyyhpuJYATQ_61
-// (Baked pose = 0 rad = 110° open; +1.885 rad closes lid flush over deck; +0.16 rad = ~101° hero open; +0.349 rad = 90° vertical for zoom-in)
-const LID_CLOSED_X = 1.885;
-const LID_OPEN_X = 0.16;
-const LID_ZOOM_VERTICAL_X = 0.3491; // +20 deg -> screen normal becomes exact [0, 0, +1]
+// Exact physical scaled screen dimensions (updated dynamically once laptop.glb loads)
+let scaledScreenBaseW = 2.760;
+let scaledScreenBaseH = 1.836;
+
+// Built-in Cube.001Action hinge rotation bounds (extracted from gltf.animations[0]):
+// Closed: ~-90.08 deg (-1.572 rad, folded flush over keyboard deck)
+// Open:   ~+14.59 deg (+0.2546 rad, ~104.6 deg natural open laptop viewing angle)
+// Zoom:    0.0 deg (exact 90 deg vertical -> screen normal = [0, 0, +1] for sub-pixel 4K vector handoff)
+let LID_CLOSED_X = -1.572;
+let LID_OPEN_X = 0.2546;
+const LID_ZOOM_VERTICAL_X = 0.0;
 
 const dracoLoader = new DRACOLoader();
 dracoLoader.setDecoderPath('/draco/');
@@ -771,101 +779,159 @@ dracoLoader.setDecoderPath('/draco/');
 const gltfLoader = new GLTFLoader();
 gltfLoader.setDRACOLoader(dracoLoader);
 
-// Material buckets identified from macbook.glb inspection
-const ALUMINUM_SHELL_MATS = new Set(['zNRfbdNyoCOxSDD', 'HdeQgqDhVRltuvQ', 'XvtJEVWVvyDeJRR']);
-const TRACKPAD_MATS = new Set(['WiyOPYJEeiHNVjF']);
-const KEYCAP_MATS = new Set(['waAAeDqzqDLObIi', 'sqkqSXQCeccDMmm', 'kMkIQgtfAZdmtyc']);
-const KEY_LEGEND_MATS = new Set(['quuXrfeUujYrUMo']);
-const BEZEL_GLASS_MATS = new Set(['ZtrFkpzRROyZncn', 'pKaDkdyuuvylYHt']);
+// Reorder an indexed BufferGeometry into 2 material groups cleanly (preserves all attributes)
+function splitIndexedGeometryIntoTwoGroups(geometry, isSecondGroupTri) {
+  const indexAttr = geometry.getIndex();
+  const posAttr = geometry.getAttribute('position');
+  const normAttr = geometry.getAttribute('normal');
+  const uvAttr = geometry.getAttribute('uv');
+  if (!indexAttr || !posAttr || !normAttr || !uvAttr) return false;
+
+  const group0 = [];
+  const group1 = [];
+  const arr = indexAttr.array;
+
+  for (let t = 0; t < arr.length; t += 3) {
+    const i0 = arr[t];
+    const i1 = arr[t + 1];
+    const i2 = arr[t + 2];
+    if (isSecondGroupTri(i0, i1, i2, posAttr, normAttr, uvAttr)) {
+      group1.push(i0, i1, i2);
+    } else {
+      group0.push(i0, i1, i2);
+    }
+  }
+
+  const IndexCtor = arr instanceof Uint32Array ? Uint32Array : Uint16Array;
+  const merged = new IndexCtor(group0.length + group1.length);
+  merged.set(group0, 0);
+  merged.set(group1, group0.length);
+
+  geometry.setIndex(new THREE.BufferAttribute(merged, 1));
+  geometry.clearGroups();
+  if (group0.length > 0) geometry.addGroup(0, group0.length, 0);
+  if (group1.length > 0) geometry.addGroup(group0.length, group1.length, 1);
+  return true;
+}
 
 gltfLoader.load(
-  '/macbook.glb',
+  '/laptop.glb',
   (gltf) => {
     const model = gltf.scene;
 
-    // 1) Inspect hierarchy & tune PBR materials for crisp Apple Silver Aluminum + 3D Keyboard
+    // Galaxy Book Pro sleek metallic silver-gray anodized aluminum & glossy obsidian bezel materials
+    const galaxyBookChassisMat = new THREE.MeshStandardMaterial({
+      color: 0xbac2ce,
+      metalness: 0.84,
+      roughness: 0.27,
+      envMapIntensity: 1.18
+    });
+
+    const galaxyBookBezelMat = new THREE.MeshStandardMaterial({
+      color: 0x0e1015,
+      metalness: 0.16,
+      roughness: 0.14,
+      envMapIntensity: 0.92
+    });
+
+    let baseNode = null;
+    let lidNode = null;
+
     model.traverse((obj) => {
       if (!obj.isMesh) return;
-
-      const mat = obj.material;
-      const matName = mat && mat.name ? mat.name : '';
-
-      // Identify display screen mesh (Object_107 / material HlQwFCAPWzetDQy with emissiveMap)
-      if (obj.name === 'Object_107' || matName === 'HlQwFCAPWzetDQy' || (mat && mat.emissiveMap)) {
-        screenMesh = obj;
-        obj.castShadow = false;
-        obj.receiveShadow = false;
-        obj.material = new THREE.MeshBasicMaterial({
-          map: screenTexture,
-          toneMapped: false
-        });
-        obj.geometry.computeBoundingBox();
-        if (obj.geometry.boundingBox) {
-          obj.geometry.boundingBox.getCenter(screenLocalCenter);
-        }
-        return;
-      }
-
       obj.castShadow = true;
       obj.receiveShadow = true;
 
-      if (!mat) return;
+      if (obj.name === 'Cube') {
+        baseNode = obj;
+        // Preserve backlit keyboard texture on keyboard quad while upgrading unibody shell to metallic silver-gray
+        const origMat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+        const keyboardMat = origMat ? origMat.clone() : new THREE.MeshStandardMaterial({ color: 0x1a1d24 });
+        keyboardMat.color.setHex(0xe2e8f2);
+        keyboardMat.metalness = 0.16;
+        keyboardMat.roughness = 0.44;
+        keyboardMat.envMapIntensity = 0.65;
+        keyboardMat.needsUpdate = true;
 
-      if (ALUMINUM_SHELL_MATS.has(matName)) {
-        // Authentic Apple Silver Anodized Aluminum preserving original normal + roughness maps
-        mat.color.setHex(0xcfd4dc);
-        mat.envMapIntensity = 1.08;
-        mat.needsUpdate = true;
-      } else if (TRACKPAD_MATS.has(matName)) {
-        // Force Touch Glass Trackpad in slightly cooler silver tone for crisp deck contrast
-        mat.color.setHex(0xbec4ce);
-        mat.envMapIntensity = 1.0;
-        mat.needsUpdate = true;
-      } else if (KEYCAP_MATS.has(matName)) {
-        // Matte anodized jet-black sculpted keycaps & recessed keyboard well with crisp specular edges
-        mat.color.setHex(0x16181e);
-        mat.metalness = 0.14;
-        mat.roughness = 0.48;
-        mat.envMapIntensity = 0.72;
-        mat.needsUpdate = true;
-      } else if (KEY_LEGEND_MATS.has(matName)) {
-        // Subtle crisp white backlit MacBook keycap legends
-        mat.color.setHex(0xeaf0f8);
-        if (mat.emissive) {
-          mat.emissive.setHex(0xd8e4f5);
-          mat.emissiveIntensity = 0.28;
-        }
-        mat.roughness = 0.35;
-        mat.needsUpdate = true;
-      } else if (BEZEL_GLASS_MATS.has(matName)) {
-        // Glossy obsidian glass bezel & dark chrome Apple logo
-        mat.envMapIntensity = 0.85;
-        mat.needsUpdate = true;
-      } else if (mat.envMapIntensity !== undefined) {
-        mat.envMapIntensity = 0.88;
+        const splitOk = splitIndexedGeometryIntoTwoGroups(obj.geometry, (i0, i1, i2, _pos, norm, uv) => {
+          const ny = (norm.getY(i0) + norm.getY(i1) + norm.getY(i2)) / 3;
+          const minU = Math.min(uv.getX(i0), uv.getX(i1), uv.getX(i2));
+          const maxU = Math.max(uv.getX(i0), uv.getX(i1), uv.getX(i2));
+          const minV = Math.min(uv.getY(i0), uv.getY(i1), uv.getY(i2));
+          const maxV = Math.max(uv.getY(i0), uv.getY(i1), uv.getY(i2));
+          return ny > 0.7 && (maxU - minU > 0.05 || maxV - minV > 0.05);
+        });
+        obj.material = splitOk ? [galaxyBookChassisMat, keyboardMat] : galaxyBookChassisMat;
+      } else if (obj.name === 'Cube.001') {
+        lidNode = obj;
+        // Separate outer aluminum lid shell from glossy dark front bezel (replaces baked Windows wallpaper)
+        const splitOk = splitIndexedGeometryIntoTwoGroups(obj.geometry, (i0, i1, i2, _pos, norm, uv) => {
+          const nz = (norm.getZ(i0) + norm.getZ(i1) + norm.getZ(i2)) / 3;
+          const minV = Math.min(uv.getY(i0), uv.getY(i1), uv.getY(i2));
+          const maxV = Math.max(uv.getY(i0), uv.getY(i1), uv.getY(i2));
+          return nz < -0.5 || (maxV - minV > 0.1);
+        });
+        obj.material = splitOk ? [galaxyBookChassisMat, galaxyBookBezelMat] : galaxyBookChassisMat;
       }
     });
 
-    // 2) Re-pivot the upper lid assembly ('RcexTyyhpuJYATQ_61') cleanly onto its real hinge axis
-    const lidRawNode = model.getObjectByName('RcexTyyhpuJYATQ_61');
-    if (lidRawNode && lidRawNode.parent) {
-      const hingeLocal = new THREE.Vector3(0, -11.0, 0.25);
-      lidPivot = new THREE.Group();
-      lidPivot.name = 'MacBookLidHingePivot';
-      lidPivot.position.copy(hingeLocal);
+    // 1) Mount precision flush display plane inside Cube.001 for razor-sharp 2K "AI × EHS" portal ring
+    if (lidNode) {
+      const screenGeo = new THREE.PlaneGeometry(LAPTOP_SCREEN_LOCAL_W, LAPTOP_SCREEN_LOCAL_H);
+      const screenMat = new THREE.MeshBasicMaterial({
+        map: screenTexture,
+        toneMapped: false
+      });
+      screenMesh = new THREE.Mesh(screenGeo, screenMat);
+      screenMesh.name = 'LaptopPortalDisplay';
+      // Exact recessed screen center inside Cube.001 (X=[-0.6571..0.6571], Y=[0.0319..0.9061], Z=0.0089)
+      screenMesh.position.set(0, 0.4690, 0.0089);
+      // Faces -Z in Cube.001 local space -> becomes exact +Z toward camera after model.rotation.y = Math.PI
+      screenMesh.rotation.y = Math.PI;
+      screenMesh.castShadow = false;
+      screenMesh.receiveShadow = false;
+      lidNode.add(screenMesh);
+      screenLocalCenter.set(0, 0, 0);
 
-      lidRawNode.parent.add(lidPivot);
-      lidRawNode.position.sub(hingeLocal);
-      lidPivot.add(lidRawNode);
-
-      // Start completely closed before preloader fades out
-      lidPivot.rotation.x = LID_CLOSED_X;
+      lidPivot = lidNode;
     }
 
-    // 3) Normalize scale & center base chassis ('EhCmdLAMoLoXcIA_43') so y=0 rests on rubber feet
-    const baseNode = model.getObjectByName('EhCmdLAMoLoXcIA_43') || model;
+    // 2) Inspect built-in AnimationClip ('Cube.001Action') via AnimationMixer to extract exact closed/open angles
+    if (lidPivot && gltf.animations && gltf.animations.length > 0) {
+      const clip = gltf.animations[0];
+      const tempMixer = new THREE.AnimationMixer(model);
+      const tempAction = tempMixer.clipAction(clip);
+      tempAction.play();
+
+      // Sample exact open pose at start of clip (t ~ 0.042s) & closed pose at end of clip (t = duration)
+      tempMixer.setTime(Math.min(0.042, clip.duration * 0.01));
+      const sampledOpenX = lidPivot.rotation.x;
+      tempMixer.setTime(clip.duration);
+      const sampledClosedX = lidPivot.rotation.x;
+
+      tempAction.stop();
+      tempMixer.uncacheRoot(model);
+
+      if (Number.isFinite(sampledClosedX) && sampledClosedX < -1.0) {
+        LID_CLOSED_X = sampledClosedX;
+      }
+      if (Number.isFinite(sampledOpenX) && sampledOpenX > 0.05) {
+        LID_OPEN_X = sampledOpenX;
+      }
+    }
+
+    // Start completely closed before preloader fades out
+    if (lidPivot) {
+      lidPivot.rotation.set(LID_CLOSED_X, 0, 0);
+    }
+
+    // 3) Rotate laptop 180 deg around Y so hinge sits at rear (-Z) and screen/keyboard face camera (+Z)
+    model.rotation.y = Math.PI;
     model.updateMatrixWorld(true);
-    const baseBox = new THREE.Box3().setFromObject(baseNode);
+
+    // 4) Normalize scale & center base chassis so y=0 rests cleanly on studio floor
+    const measureNode = baseNode || model;
+    const baseBox = new THREE.Box3().setFromObject(measureNode);
     const baseSize = new THREE.Vector3();
     const baseCenter = new THREE.Vector3();
     baseBox.getSize(baseSize);
@@ -879,19 +945,24 @@ gltfLoader.load(
       -baseCenter.z * modelScale
     );
 
+    scaledScreenBaseW = LAPTOP_SCREEN_LOCAL_W * modelScale;
+    scaledScreenBaseH = LAPTOP_SCREEN_LOCAL_H * modelScale;
+
     macbookGroup.add(model);
     macbookGroup.updateMatrixWorld(true);
     modelReady = true;
 
-    console.info('[MacBook GLB Loaded]', {
+    console.info('[Laptop GLB Loaded]', {
       lidPivot: lidPivot ? lidPivot.name : null,
       screenMesh: screenMesh ? screenMesh.name : null,
+      lidClosedDeg: Number(THREE.MathUtils.radToDeg(LID_CLOSED_X).toFixed(1)),
+      lidOpenDeg: Number(THREE.MathUtils.radToDeg(LID_OPEN_X).toFixed(1)),
       scale: Number(modelScale.toFixed(4))
     });
   },
   undefined,
   (err) => {
-    console.error('Failed to load /macbook.glb:', err);
+    console.error('Failed to load /laptop.glb:', err);
     modelReady = true;
   }
 );
@@ -1218,7 +1289,7 @@ function computeResponsiveFraming() {
 
   const openCamY = isPortraitMobile ? 0.42 : 0.44;
   const openLookY = isPortraitMobile ? -0.16 : -0.20;
-  const approxLidZ = -1.0 * macScale;
+  const approxLidZ = -1.08 * macScale;
   const distToLid = baseZ - approxLidZ;
   const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * distToLid;
   const viewCenterYAtLid = lerp(openCamY, openLookY, distToLid / (baseZ + 0.5));
@@ -1226,7 +1297,7 @@ function computeResponsiveFraming() {
   // Target NDC Y for the top bezel (top of viewport = +1, bottom = -1)
   const targetTopNDC = Math.min(isPortraitMobile ? 0.24 : 0.32, 1 - 2 * minLidTopRatio);
   const maxLidTopWorldY = viewCenterYAtLid + targetTopNDC * halfH;
-  const openLidHeight = 1.98 * macScale;
+  const openLidHeight = 1.92 * macScale;
   const macOpenY = isPortraitMobile
     ? Math.min(-1.18, Math.max(-1.68, maxLidTopWorldY - openLidHeight))
     : Math.min(-1.46, Math.max(-1.82, maxLidTopWorldY - openLidHeight));
@@ -1425,8 +1496,8 @@ function animate(now) {
   const openLookZ = -0.5;
 
   const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
-  const scaledScreenW = 2.815 * framing.macScale;
-  const scaledScreenH = 1.808 * framing.macScale;
+  const scaledScreenW = scaledScreenBaseW * framing.macScale;
+  const scaledScreenH = scaledScreenBaseH * framing.macScale;
   const dVertFill = scaledScreenH / (2 * tanHalfFov);
   const dHorizFill = scaledScreenW / (2 * tanHalfFov * Math.max(0.35, camera.aspect));
   const dBezelCleared = Math.min(dVertFill, dHorizFill);
@@ -2040,21 +2111,24 @@ function initAppleHighlightsShowcase() {
 
     const fontStack = "'Pretendard', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif";
 
-    // iOS status bar + Dynamic Island silhouette
+    // Galaxy S25 Ultra status bar + sleek center punch-hole camera
     ctx.fillStyle = '#040507';
     ctx.beginPath();
-    ctx.roundRect(c.width / 2 - 118, 34, 236, 62, 31);
+    ctx.arc(c.width / 2, 58, 22, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
 
     ctx.fillStyle = 'rgba(255,255,255,0.88)';
     ctx.font = `600 28px ${fontStack}`;
     ctx.textAlign = 'left';
-    ctx.fillText('9:41', 64, 76);
+    ctx.fillText('9:41', 64, 72);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(255,255,255,0.82)';
     ctx.font = `600 24px ${fontStack}`;
-    ctx.fillText('5G  100%', c.width - 58, 75);
+    ctx.fillText('5G  100%', c.width - 58, 71);
 
     // Category pill
     ctx.textAlign = 'left';
@@ -2295,29 +2369,32 @@ function initAppleHighlightsShowcase() {
   pRimRight.position.set(5.4, 2.4, -2.8);
   phoneScene.add(pRimRight);
 
-  // Build fallback textures immediately + silently probe /screens/<id>.jpg for automatic drop-in
+  // Build fallback textures immediately + probe /screens/<id>.jpg (with .png fallback) for automatic drop-in
   const screenTextures = {};
   PROJECTS.forEach((proj) => {
     const fallbackTex = createFallbackAppTexture(proj);
     fallbackTex.anisotropy = maxPhoneAniso;
     screenTextures[proj.id] = fallbackTex;
 
-    const probe = new Image();
-    probe.crossOrigin = 'anonymous';
-    probe.onload = () => {
-      if (probe.naturalWidth > 0 && probe.naturalHeight > 0) {
-        const realTex = createCoveredScreenshotTexture(probe, maxPhoneAniso);
-        screenTextures[proj.id] = realTex;
-        if (phoneScreenMesh && PROJECTS[activeIndex].id === proj.id) {
-          phoneScreenMesh.material.map = realTex;
-          phoneScreenMesh.material.needsUpdate = true;
+    const loadScreenImage = (ext, fallbackExt) => {
+      const probe = new Image();
+      probe.crossOrigin = 'anonymous';
+      probe.onload = () => {
+        if (probe.naturalWidth > 0 && probe.naturalHeight > 0) {
+          const realTex = createCoveredScreenshotTexture(probe, maxPhoneAniso);
+          screenTextures[proj.id] = realTex;
+          if (phoneScreenMesh && PROJECTS[activeIndex].id === proj.id) {
+            phoneScreenMesh.material.map = realTex;
+            phoneScreenMesh.material.needsUpdate = true;
+          }
         }
-      }
+      };
+      probe.onerror = () => {
+        if (fallbackExt) loadScreenImage(fallbackExt, null);
+      };
+      probe.src = `/screens/${proj.id}.${ext}`;
     };
-    probe.onerror = () => {
-      // Quietly keep high-res procedural fallback UI until user places public/screens/<id>.jpg
-    };
-    probe.src = `/screens/${proj.id}.jpg`;
+    loadScreenImage('jpg', 'png');
   });
 
   const phoneRoot = new THREE.Group();
@@ -2354,66 +2431,104 @@ function initAppleHighlightsShowcase() {
   const phoneLoader = new GLTFLoader();
   phoneLoader.setDRACOLoader(dracoLoader);
 
-  function mountIphoneModel(gltf) {
+  function mountGalaxyModel(gltf) {
     const model = gltf.scene;
     model.updateMatrixWorld(true);
 
-    // 1) Inspect nodes & locate the exact display screen mesh ('Display' inside 'Screen' group)
+    // 1) Identify Galaxy S25 Ultra display screen ('Object_19' / mat 'display') & polish Titanium PBR
     model.traverse((obj) => {
       if (!obj.isMesh || !obj.material) return;
       const mat = obj.material;
       const matName = (mat.name || '').toLowerCase();
-      const objName = (obj.name || '').toLowerCase();
       const parentName = obj.parent && obj.parent.name ? obj.parent.name.toLowerCase() : '';
 
       obj.geometry.computeBoundingBox();
       const bb = obj.geometry.boundingBox;
-      const bbH = bb ? (bb.max.y - bb.min.y) : 0;
 
-      // Exact screen mesh identification (avoids Back Mic / Speaker which share 'Display' material)
-      if (matName === 'display' && (objName.includes('screen') || parentName.includes('screen') || bbH > 0.1)) {
+      if (matName === 'display') {
         phoneScreenMesh = obj;
 
-        // Recompute exact planar normalized UVs (0..1, 0..1) from vertex X/Y bounds
+        // Recompute exact planar normalized UVs (0..1, 0..1) in local (Z, Y) plane:
+        // In galaxy.glb local space, +Z maps to world -X (Left), -Z maps to world +X (Right), +Y maps to world +Y (Top)
         if (bb) {
           const pos = obj.geometry.attributes.position;
           const uvs = new Float32Array(pos.count * 2);
-          const spanX = Math.max(1e-6, bb.max.x - bb.min.x);
+          const spanZ = Math.max(1e-6, bb.max.z - bb.min.z);
           const spanY = Math.max(1e-6, bb.max.y - bb.min.y);
           for (let i = 0; i < pos.count; i++) {
-            uvs[i * 2] = (pos.getX(i) - bb.min.x) / spanX;
+            uvs[i * 2] = (bb.max.z - pos.getZ(i)) / spanZ;
             uvs[i * 2 + 1] = (pos.getY(i) - bb.min.y) / spanY;
           }
           obj.geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
           obj.geometry.attributes.uv.needsUpdate = true;
         }
 
-        // Nudge slightly forward in Z to prevent z-fighting with bezel & fix inverted -Z normal via DoubleSide
-        obj.position.z += 0.00028;
+        // Nudge outward along local +X (world +Z) + polygonOffset to eliminate z-fighting against black bezel
+        obj.position.x += 0.0010;
         obj.material = new THREE.MeshBasicMaterial({
           map: screenTextures[PROJECTS[activeIndex].id],
           side: THREE.DoubleSide,
-          toneMapped: false
+          toneMapped: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1
         });
-      } else if (matName === 'glass' && (objName.includes('screen') || parentName.includes('screen'))) {
-        // Subtle glossy cover glass reflection over the display without dimming the UI
-        mat.transparent = true;
-        mat.opacity = 0.10;
-        mat.roughness = 0.04;
-        mat.metalness = 0.12;
-        mat.depthWrite = false;
-        mat.envMapIntensity = 1.3;
+      } else if (matName === 'camera_matt_inside' && parentName.includes('front glass')) {
+        // Keep iconic Galaxy S25 Ultra center punch-hole selfie camera crisp in front of display
+        obj.position.x += 0.0016;
+      } else if (matName === 'frame') {
+        // Brushed Titanium frame catching studio HDRI highlights
+        mat.metalness = 0.88;
+        mat.roughness = 0.28;
+        mat.envMapIntensity = 1.32;
         mat.needsUpdate = true;
-      } else if (matName.includes('metal') || matName.includes('logo')) {
-        if (mat.envMapIntensity !== undefined) {
-          mat.envMapIntensity = 1.25;
-          mat.needsUpdate = true;
-        }
+      } else if (matName === 'back_glass') {
+        // Matte satin Corning Gorilla Armor back glass
+        mat.metalness = 0.10;
+        mat.roughness = 0.26;
+        mat.envMapIntensity = 1.12;
+        mat.needsUpdate = true;
+      } else if (matName === 'samsung_logo') {
+        mat.metalness = 0.72;
+        mat.roughness = 0.18;
+        mat.envMapIntensity = 1.25;
+        mat.needsUpdate = true;
+      } else if (matName.includes('camera_ring') || matName === 'camera_base') {
+        // Iconic ridged S25 Ultra metallic camera rings
+        mat.metalness = 0.88;
+        mat.roughness = 0.20;
+        mat.envMapIntensity = 1.38;
+        mat.needsUpdate = true;
+      } else if (matName === 'screen') {
+        // Glossy ultra-slim obsidian bezel
+        mat.metalness = 0.10;
+        mat.roughness = 0.08;
+        mat.envMapIntensity = 0.95;
+        mat.needsUpdate = true;
+      } else if (mat.envMapIntensity !== undefined) {
+        mat.envMapIntensity = 1.15;
+        mat.needsUpdate = true;
       }
     });
 
-    // 2) Normalize scale & center cleanly inside phoneRoot
-    const box = new THREE.Box3().setFromObject(model);
+    // 2) Counter-rotate baked ~15.3° backward Sketchfab tilt so Galaxy S25 Ultra stands dead-upright facing +Z
+    const phoneAlign = new THREE.Group();
+    phoneAlign.add(model);
+    model.updateMatrixWorld(true);
+
+    const worldDispNormal = new THREE.Vector3(1, 0, 0);
+    if (phoneScreenMesh) {
+      const normalMat = new THREE.Matrix3().getNormalMatrix(phoneScreenMesh.matrixWorld);
+      worldDispNormal.applyMatrix3(normalMat).normalize();
+    } else {
+      worldDispNormal.set(-0.00088, 0.26398, 0.96453).normalize();
+    }
+    phoneAlign.rotation.x = Math.atan2(worldDispNormal.y, worldDispNormal.z);
+    phoneAlign.rotation.y = -Math.atan2(worldDispNormal.x, Math.hypot(worldDispNormal.y, worldDispNormal.z));
+    phoneAlign.updateMatrixWorld(true);
+
+    // 3) Normalize scale & center cleanly inside phoneRoot
+    const box = new THREE.Box3().setFromObject(phoneAlign);
     const size = new THREE.Vector3();
     const center = new THREE.Vector3();
     box.getSize(size);
@@ -2421,26 +2536,29 @@ function initAppleHighlightsShowcase() {
 
     const targetHeight = 3.22;
     const scale = targetHeight / Math.max(0.001, size.y);
-    model.scale.setScalar(scale);
-    model.position.set(
+    phoneAlign.scale.setScalar(scale);
+    phoneAlign.position.set(
       -center.x * scale,
       -center.y * scale,
       -center.z * scale
     );
 
-    phoneRoot.add(model);
+    phoneRoot.add(phoneAlign);
     phoneLoaded = true;
+
+    console.info('[Galaxy S25 Ultra GLB Loaded]', {
+      screenMesh: phoneScreenMesh ? phoneScreenMesh.name : null,
+      unTiltDeg: Number(THREE.MathUtils.radToDeg(phoneAlign.rotation.x).toFixed(2)),
+      scale: Number(scale.toFixed(4))
+    });
   }
 
   phoneLoader.load(
-    '/iphone17.glb',
-    mountIphoneModel,
+    '/galaxy.glb',
+    mountGalaxyModel,
     undefined,
-    () => {
-      // Automatic fallback if user renames file to /iphone.glb
-      phoneLoader.load('/iphone.glb', mountIphoneModel, undefined, (err) => {
-        console.error('Failed to load iPhone GLB:', err);
-      });
+    (err) => {
+      console.error('Failed to load /galaxy.glb:', err);
     }
   );
 
