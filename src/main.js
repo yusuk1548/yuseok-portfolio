@@ -248,10 +248,10 @@ portalCanvas.width = portalWidth * portalScale;
 portalCanvas.height = portalHeight * portalScale;
 const pCtx = portalCanvas.getContext('2d');
 
-// Physical laptop.glb display aspect ratio is 1.3142 / 0.8742 = 1.5033,
+// Physical laptop.glb (Modern Slim Laptop) display aspect ratio is 0.31451 / 0.20903 = 1.50465,
 // while canvas is 2048 / 1280 = 1.60 -> subtle X scale keeps the ring a 100% true circle in 3D
-const LAPTOP_SCREEN_LOCAL_W = 1.3142;
-const LAPTOP_SCREEN_LOCAL_H = 0.8742;
+const LAPTOP_SCREEN_LOCAL_W = 0.31451;
+const LAPTOP_SCREEN_LOCAL_H = 0.20903;
 const SCREEN_ASPECT_COMP = (2048 / 1280) / (LAPTOP_SCREEN_LOCAL_W / LAPTOP_SCREEN_LOCAL_H);
 const CANVAS_RING_RADIUS = 350; // 350 / 1280 = 0.2734375 of display height
 
@@ -686,14 +686,14 @@ particleWave.position.set(0.0, 0.12, -3.8);
 particleWave.rotation.set(0.14, 0.04, -0.46);
 scene.add(particleWave);
 
-// 3C. Modern Galaxy Book–Style Laptop (public/laptop.glb)
+// 3C. Modern Slim Aluminum Laptop (public/laptop.glb)
 const screenTexture = new THREE.CanvasTexture(portalCanvas);
 screenTexture.colorSpace = THREE.SRGBColorSpace;
 screenTexture.minFilter = THREE.LinearFilter;
 screenTexture.magFilter = THREE.LinearFilter;
 screenTexture.generateMipmaps = false;
 screenTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
-// Dedicated flush PlaneGeometry screen mesh uses standard UV (v=1 top, v=0 bottom),
+// Recomputed planar UVs on Screen_Screen_0 use standard convention (v=1 top, v=0 bottom),
 // so flipY = true renders the 2K portal ring canvas upright and un-mirrored 1:1.
 screenTexture.flipY = true;
 
@@ -755,23 +755,23 @@ floorShadowPlane.position.set(0, -0.010, 0);
 floorShadowPlane.receiveShadow = true;
 macbookGroup.add(floorShadowPlane);
 
-// References discovered & bound dynamically from laptop.glb
+// References discovered & bound dynamically from laptop.glb (Modern Slim Laptop)
 let lidPivot = null;
 let screenMesh = null;
 const screenLocalCenter = new THREE.Vector3();
 const screenWorldCenter = new THREE.Vector3();
 
 // Exact physical scaled screen dimensions (updated dynamically once laptop.glb loads)
-let scaledScreenBaseW = 2.760;
-let scaledScreenBaseH = 1.836;
+let scaledScreenBaseW = 2.687;
+let scaledScreenBaseH = 1.786;
 
-// Built-in Cube.001Action hinge rotation bounds (extracted from gltf.animations[0]):
-// Closed: ~-90.08 deg (-1.572 rad, folded flush over keyboard deck)
-// Open:   ~+14.59 deg (+0.2546 rad, ~104.6 deg natural open laptop viewing angle)
-// Zoom:    0.0 deg (exact 90 deg vertical -> screen normal = [0, 0, +1] for sub-pixel 4K vector handoff)
-let LID_CLOSED_X = -1.572;
-let LID_OPEN_X = 0.2546;
-const LID_ZOOM_VERTICAL_X = 0.0;
+// Mechanical hinge rotation angles for 'Screen Frame' (child of 'Modern Slim Laptop' which is -90 deg X):
+// Closed:  +178.8 deg (+3.1206 rad) -> world +88.8 deg X (folded flat flush over keyboard deck)
+// Open:    +77.83 deg (+1.3584 rad) -> world -12.17 deg X (~102.2 deg natural open laptop angle)
+// Zoom:    +90.00 deg (+1.5708 rad) -> world   0.00 deg X (exact 90 deg vertical, screen normal = [0, 0, +1])
+let LID_CLOSED_X = THREE.MathUtils.degToRad(178.8);
+let LID_OPEN_X = THREE.MathUtils.degToRad(77.83);
+const LID_ZOOM_VERTICAL_X = Math.PI * 0.5;
 
 const dracoLoader = new DRACOLoader();
 dracoLoader.setDecoderPath('/draco/');
@@ -779,159 +779,122 @@ dracoLoader.setDecoderPath('/draco/');
 const gltfLoader = new GLTFLoader();
 gltfLoader.setDRACOLoader(dracoLoader);
 
-// Reorder an indexed BufferGeometry into 2 material groups cleanly (preserves all attributes)
-function splitIndexedGeometryIntoTwoGroups(geometry, isSecondGroupTri) {
-  const indexAttr = geometry.getIndex();
-  const posAttr = geometry.getAttribute('position');
-  const normAttr = geometry.getAttribute('normal');
-  const uvAttr = geometry.getAttribute('uv');
-  if (!indexAttr || !posAttr || !normAttr || !uvAttr) return false;
-
-  const group0 = [];
-  const group1 = [];
-  const arr = indexAttr.array;
-
-  for (let t = 0; t < arr.length; t += 3) {
-    const i0 = arr[t];
-    const i1 = arr[t + 1];
-    const i2 = arr[t + 2];
-    if (isSecondGroupTri(i0, i1, i2, posAttr, normAttr, uvAttr)) {
-      group1.push(i0, i1, i2);
-    } else {
-      group0.push(i0, i1, i2);
-    }
-  }
-
-  const IndexCtor = arr instanceof Uint32Array ? Uint32Array : Uint16Array;
-  const merged = new IndexCtor(group0.length + group1.length);
-  merged.set(group0, 0);
-  merged.set(group1, group0.length);
-
-  geometry.setIndex(new THREE.BufferAttribute(merged, 1));
-  geometry.clearGroups();
-  if (group0.length > 0) geometry.addGroup(0, group0.length, 0);
-  if (group1.length > 0) geometry.addGroup(group0.length, group1.length, 1);
-  return true;
-}
-
 gltfLoader.load(
   '/laptop.glb',
   (gltf) => {
     const model = gltf.scene;
+    model.updateMatrixWorld(true);
 
-    // Galaxy Book Pro sleek metallic silver-gray anodized aluminum & glossy obsidian bezel materials
-    const galaxyBookChassisMat = new THREE.MeshStandardMaterial({
-      color: 0xbac2ce,
-      metalness: 0.84,
-      roughness: 0.27,
-      envMapIntensity: 1.18
-    });
-
-    const galaxyBookBezelMat = new THREE.MeshStandardMaterial({
-      color: 0x0e1015,
-      metalness: 0.16,
-      roughness: 0.14,
-      envMapIntensity: 0.92
-    });
-
-    let baseNode = null;
-    let lidNode = null;
-
+    // 1) Traverse Modern Slim Laptop hierarchy: bind display screen UV/texture & tune studio PBR materials
     model.traverse((obj) => {
       if (!obj.isMesh) return;
+
+      const mat = obj.material;
+      const matName = mat && mat.name ? mat.name : '';
+
+      // Identify dedicated display screen quad ('Screen_Screen_0' / material 'Screen')
+      if (obj.name === 'Screen_Screen_0' || matName === 'Screen') {
+        screenMesh = obj;
+        obj.castShadow = false;
+        obj.receiveShadow = false;
+
+        // Recompute exact planar normalized UVs (0..1, 0..1) from local (X, Y) bounds
+        // (Original glTF UVs were cropped to u=[0.097..0.761], which would distort the portal ring)
+        obj.geometry.computeBoundingBox();
+        const bb = obj.geometry.boundingBox;
+        if (bb) {
+          const pos = obj.geometry.attributes.position;
+          const uvs = new Float32Array(pos.count * 2);
+          const spanX = Math.max(1e-6, bb.max.x - bb.min.x);
+          const spanY = Math.max(1e-6, bb.max.y - bb.min.y);
+          for (let i = 0; i < pos.count; i++) {
+            uvs[i * 2] = (pos.getX(i) - bb.min.x) / spanX;
+            uvs[i * 2 + 1] = (pos.getY(i) - bb.min.y) / spanY;
+          }
+          obj.geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+          obj.geometry.attributes.uv.needsUpdate = true;
+          bb.getCenter(screenLocalCenter);
+        }
+
+        // Nudge slightly forward along local +Z (still recessed inside 0.0000 bezel lip) to prevent z-fighting
+        obj.position.z += 0.00025;
+        obj.material = new THREE.MeshBasicMaterial({
+          map: screenTexture,
+          toneMapped: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1
+        });
+        return;
+      }
+
       obj.castShadow = true;
       obj.receiveShadow = true;
 
-      if (obj.name === 'Cube') {
-        baseNode = obj;
-        // Preserve backlit keyboard texture on keyboard quad while upgrading unibody shell to metallic silver-gray
-        const origMat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
-        const keyboardMat = origMat ? origMat.clone() : new THREE.MeshStandardMaterial({ color: 0x1a1d24 });
-        keyboardMat.color.setHex(0xe2e8f2);
-        keyboardMat.metalness = 0.16;
-        keyboardMat.roughness = 0.44;
-        keyboardMat.envMapIntensity = 0.65;
-        keyboardMat.needsUpdate = true;
+      if (!mat) return;
 
-        const splitOk = splitIndexedGeometryIntoTwoGroups(obj.geometry, (i0, i1, i2, _pos, norm, uv) => {
-          const ny = (norm.getY(i0) + norm.getY(i1) + norm.getY(i2)) / 3;
-          const minU = Math.min(uv.getX(i0), uv.getX(i1), uv.getX(i2));
-          const maxU = Math.max(uv.getX(i0), uv.getX(i1), uv.getX(i2));
-          const minV = Math.min(uv.getY(i0), uv.getY(i1), uv.getY(i2));
-          const maxV = Math.max(uv.getY(i0), uv.getY(i1), uv.getY(i2));
-          return ny > 0.7 && (maxU - minU > 0.05 || maxV - minV > 0.05);
-        });
-        obj.material = splitOk ? [galaxyBookChassisMat, keyboardMat] : galaxyBookChassisMat;
-      } else if (obj.name === 'Cube.001') {
-        lidNode = obj;
-        // Separate outer aluminum lid shell from glossy dark front bezel (replaces baked Windows wallpaper)
-        const splitOk = splitIndexedGeometryIntoTwoGroups(obj.geometry, (i0, i1, i2, _pos, norm, uv) => {
-          const nz = (norm.getZ(i0) + norm.getZ(i1) + norm.getZ(i2)) / 3;
-          const minV = Math.min(uv.getY(i0), uv.getY(i1), uv.getY(i2));
-          const maxV = Math.max(uv.getY(i0), uv.getY(i1), uv.getY(i2));
-          return nz < -0.5 || (maxV - minV > 0.1);
-        });
-        obj.material = splitOk ? [galaxyBookChassisMat, galaxyBookBezelMat] : galaxyBookChassisMat;
+      if (matName === 'Base') {
+        // Sleek brushed metallic silver aluminum unibody (Galaxy Book Pro studio finish)
+        mat.color.setHex(0xcfd5df);
+        mat.metalness = 0.84;
+        mat.roughness = 0.24;
+        mat.envMapIntensity = 1.15;
+        mat.needsUpdate = true;
+      } else if (matName === 'Screen_Shiny_Border') {
+        // Diamond-cut CNC metallic chamfer around lid perimeter
+        mat.color.setHex(0xe2e7ef);
+        mat.metalness = 0.90;
+        mat.roughness = 0.20;
+        mat.envMapIntensity = 1.25;
+        mat.needsUpdate = true;
+      } else if (matName === 'Touchpad') {
+        // Subtle satin glass touchpad with clean contrast against aluminum palmrest
+        mat.color.setHex(0x3a404a);
+        mat.metalness = 0.24;
+        mat.roughness = 0.26;
+        mat.envMapIntensity = 0.90;
+        mat.needsUpdate = true;
+      } else if (matName === 'Screen_Frame') {
+        // Glossy deep obsidian display bezel
+        mat.color.setHex(0x0c0e13);
+        mat.metalness = 0.14;
+        mat.roughness = 0.12;
+        mat.envMapIntensity = 0.95;
+        mat.needsUpdate = true;
+      } else if (matName === 'Keyboard') {
+        // Matte sculpted 3D keycaps preserving original legend alpha texture
+        mat.metalness = 0.12;
+        mat.roughness = 0.48;
+        mat.envMapIntensity = 0.65;
+        mat.needsUpdate = true;
+      } else if (matName === 'Lights') {
+        // Subtle cool-white studio backlit keyboard underglow
+        if (mat.emissive) {
+          mat.emissive.setHex(0xdce8ff);
+          mat.emissiveIntensity = 0.55;
+        }
+        mat.needsUpdate = true;
+      } else if (mat.envMapIntensity !== undefined) {
+        mat.envMapIntensity = 0.88;
       }
     });
 
-    // 1) Mount precision flush display plane inside Cube.001 for razor-sharp 2K "AI × EHS" portal ring
-    if (lidNode) {
-      const screenGeo = new THREE.PlaneGeometry(LAPTOP_SCREEN_LOCAL_W, LAPTOP_SCREEN_LOCAL_H);
-      const screenMat = new THREE.MeshBasicMaterial({
-        map: screenTexture,
-        toneMapped: false
-      });
-      screenMesh = new THREE.Mesh(screenGeo, screenMat);
-      screenMesh.name = 'LaptopPortalDisplay';
-      // Exact recessed screen center inside Cube.001 (X=[-0.6571..0.6571], Y=[0.0319..0.9061], Z=0.0089)
-      screenMesh.position.set(0, 0.4690, 0.0089);
-      // Faces -Z in Cube.001 local space -> becomes exact +Z toward camera after model.rotation.y = Math.PI
-      screenMesh.rotation.y = Math.PI;
-      screenMesh.castShadow = false;
-      screenMesh.receiveShadow = false;
-      lidNode.add(screenMesh);
-      screenLocalCenter.set(0, 0, 0);
-
-      lidPivot = lidNode;
-    }
-
-    // 2) Inspect built-in AnimationClip ('Cube.001Action') via AnimationMixer to extract exact closed/open angles
-    if (lidPivot && gltf.animations && gltf.animations.length > 0) {
-      const clip = gltf.animations[0];
-      const tempMixer = new THREE.AnimationMixer(model);
-      const tempAction = tempMixer.clipAction(clip);
-      tempAction.play();
-
-      // Sample exact open pose at start of clip (t ~ 0.042s) & closed pose at end of clip (t = duration)
-      tempMixer.setTime(Math.min(0.042, clip.duration * 0.01));
-      const sampledOpenX = lidPivot.rotation.x;
-      tempMixer.setTime(clip.duration);
-      const sampledClosedX = lidPivot.rotation.x;
-
-      tempAction.stop();
-      tempMixer.uncacheRoot(model);
-
-      if (Number.isFinite(sampledClosedX) && sampledClosedX < -1.0) {
-        LID_CLOSED_X = sampledClosedX;
+    // 2) Bind native mechanical hinge node ('Screen Frame' pivot sits at exact hinge line)
+    const screenFrameNode = model.getObjectByName('Screen Frame');
+    if (screenFrameNode) {
+      lidPivot = screenFrameNode;
+      // Preserve authored open angle (~77.83 deg local -> ~102.2 deg open) and start flat closed
+      if (Number.isFinite(lidPivot.rotation.x) && lidPivot.rotation.x > 0.5 && lidPivot.rotation.x < 1.55) {
+        LID_OPEN_X = lidPivot.rotation.x;
       }
-      if (Number.isFinite(sampledOpenX) && sampledOpenX > 0.05) {
-        LID_OPEN_X = sampledOpenX;
-      }
+      lidPivot.rotation.x = LID_CLOSED_X;
     }
 
-    // Start completely closed before preloader fades out
-    if (lidPivot) {
-      lidPivot.rotation.set(LID_CLOSED_X, 0, 0);
-    }
-
-    // 3) Rotate laptop 180 deg around Y so hinge sits at rear (-Z) and screen/keyboard face camera (+Z)
-    model.rotation.y = Math.PI;
+    // 3) Measure base chassis ('Modern Slim Laptop_Base_0') to normalize scale & center cleanly on y=0
+    // Note: Modern Slim Laptop already faces +Z toward camera (hinge at -Z, touchpad at +Z)
+    const baseNode = model.getObjectByName('Modern Slim Laptop_Base_0') || model;
     model.updateMatrixWorld(true);
-
-    // 4) Normalize scale & center base chassis so y=0 rests cleanly on studio floor
-    const measureNode = baseNode || model;
-    const baseBox = new THREE.Box3().setFromObject(measureNode);
+    const baseBox = new THREE.Box3().setFromObject(baseNode);
     const baseSize = new THREE.Vector3();
     const baseCenter = new THREE.Vector3();
     baseBox.getSize(baseSize);
@@ -1289,7 +1252,7 @@ function computeResponsiveFraming() {
 
   const openCamY = isPortraitMobile ? 0.42 : 0.44;
   const openLookY = isPortraitMobile ? -0.16 : -0.20;
-  const approxLidZ = -1.08 * macScale;
+  const approxLidZ = -1.26 * macScale;
   const distToLid = baseZ - approxLidZ;
   const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * distToLid;
   const viewCenterYAtLid = lerp(openCamY, openLookY, distToLid / (baseZ + 0.5));
@@ -1297,10 +1260,10 @@ function computeResponsiveFraming() {
   // Target NDC Y for the top bezel (top of viewport = +1, bottom = -1)
   const targetTopNDC = Math.min(isPortraitMobile ? 0.24 : 0.32, 1 - 2 * minLidTopRatio);
   const maxLidTopWorldY = viewCenterYAtLid + targetTopNDC * halfH;
-  const openLidHeight = 1.92 * macScale;
+  const openLidHeight = 2.12 * macScale;
   const macOpenY = isPortraitMobile
-    ? Math.min(-1.18, Math.max(-1.68, maxLidTopWorldY - openLidHeight))
-    : Math.min(-1.46, Math.max(-1.82, maxLidTopWorldY - openLidHeight));
+    ? Math.min(-1.26, Math.max(-1.84, maxLidTopWorldY - openLidHeight))
+    : Math.min(-1.54, Math.max(-2.00, maxLidTopWorldY - openLidHeight));
 
   return { baseZ, macOpenY, macScale, openCamY, openLookY };
 }
