@@ -248,11 +248,11 @@ portalCanvas.width = portalWidth * portalScale;
 portalCanvas.height = portalHeight * portalScale;
 const pCtx = portalCanvas.getContext('2d');
 
-// Physical laptop.glb (Modern Slim Laptop) display aspect ratio is 0.31451 / 0.20903 = 1.50465,
+
 // while canvas is 2048 / 1280 = 1.60 -> subtle X scale keeps the ring a 100% true circle in 3D
-const LAPTOP_SCREEN_LOCAL_W = 0.31451;
-const LAPTOP_SCREEN_LOCAL_H = 0.20903;
-const SCREEN_ASPECT_COMP = (2048 / 1280) / (LAPTOP_SCREEN_LOCAL_W / LAPTOP_SCREEN_LOCAL_H);
+
+
+let screenAspectComp = 1;
 const CANVAS_RING_RADIUS = 350; // 350 / 1280 = 0.2734375 of display height
 
 // 4K Vector Baton-Pass Overlay DOM refs
@@ -326,7 +326,7 @@ function drawPortalScreen(t, mx = 0, my = 0, contentAlpha = 1, parallaxDamp = 1)
   // --- LAYER A: Outer studio aura + frosted glass bezel + hairline guide ---
   pCtx.save();
   pCtx.translate(w * 0.5 + outX, h * 0.5 + outY);
-  pCtx.scale(SCREEN_ASPECT_COMP, 1);
+  pCtx.scale(screenAspectComp, 1);
 
   const auraR = R * 1.545;
   const auraGrad = pCtx.createRadialGradient(0, 0, R * 0.80, 0, 0, auraR);
@@ -361,7 +361,7 @@ function drawPortalScreen(t, mx = 0, my = 0, contentAlpha = 1, parallaxDamp = 1)
   // --- LAYER B: Sculpted Titanium Main Ring + Continuous Conic Studio Specular ---
   pCtx.save();
   pCtx.translate(w * 0.5 + mainX, h * 0.5 + mainY);
-  pCtx.scale(SCREEN_ASPECT_COMP, 1);
+  pCtx.scale(screenAspectComp, 1);
 
   // Soft studio drop shadow underneath ring
   pCtx.save();
@@ -431,7 +431,7 @@ function drawPortalScreen(t, mx = 0, my = 0, contentAlpha = 1, parallaxDamp = 1)
   // --- LAYER C: Concave Recessed Sapphire Bowl Inner Shadow + Silver Hairline ---
   pCtx.save();
   pCtx.translate(w * 0.5 + inX, h * 0.5 + inY);
-  pCtx.scale(SCREEN_ASPECT_COMP, 1);
+  pCtx.scale(screenAspectComp, 1);
 
   const bowlR = R * 0.952;
   const bowlGrad = pCtx.createRadialGradient(0, 0, bowlR * 0.68, 0, 0, bowlR);
@@ -454,7 +454,7 @@ function drawPortalScreen(t, mx = 0, my = 0, contentAlpha = 1, parallaxDamp = 1)
   // --- LAYER D: Bold Crisp "AI × EHS" Typography (foreground depth parallax) ---
   pCtx.save();
   pCtx.translate(w * 0.5 + txtX, h * 0.5 + txtY);
-  pCtx.scale(SCREEN_ASPECT_COMP, 1);
+  pCtx.scale(screenAspectComp, 1);
   pCtx.textAlign = 'center';
   pCtx.textBaseline = 'middle';
 
@@ -765,13 +765,10 @@ const screenWorldCenter = new THREE.Vector3();
 let scaledScreenBaseW = 2.687;
 let scaledScreenBaseH = 1.786;
 
-// Mechanical hinge rotation angles for 'Screen Frame' (child of 'Modern Slim Laptop' which is -90 deg X):
-// Closed:  +178.8 deg (+3.1206 rad) -> world +88.8 deg X (folded flat flush over keyboard deck)
-// Open:    +77.83 deg (+1.3584 rad) -> world -12.17 deg X (~102.2 deg natural open laptop angle)
-// Zoom:    +90.00 deg (+1.5708 rad) -> world   0.00 deg X (exact 90 deg vertical, screen normal = [0, 0, +1])
-let LID_CLOSED_X = THREE.MathUtils.degToRad(178.8);
-let LID_OPEN_X = THREE.MathUtils.degToRad(77.83);
-const LID_ZOOM_VERTICAL_X = Math.PI * 0.5;
+// The replacement model is authored upright, facing the camera along +Z.
+const LID_CLOSED_X = Math.PI / 2;
+const LID_OPEN_X = THREE.MathUtils.degToRad(-12);
+const LID_ZOOM_VERTICAL_X = 0;
 
 const dracoLoader = new DRACOLoader();
 dracoLoader.setDecoderPath('/draco/');
@@ -779,202 +776,47 @@ dracoLoader.setDecoderPath('/draco/');
 const gltfLoader = new GLTFLoader();
 gltfLoader.setDRACOLoader(dracoLoader);
 
-// High-res (1024x256) transparent metallic SAMSUNG engraving CanvasTexture for outer closed lid
-function createSamsungLidLogoTexture(maxAniso) {
-  const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 256;
-  const ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, c.width, c.height);
-
-  const text = 'SAMSUNG';
-  const fontStack = "'Pretendard', 'Montserrat', 'Helvetica Neue', 'Arial Black', sans-serif";
-  ctx.font = `800 116px ${fontStack}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  // Precision wide-tracked geometric uppercase lettering (Samsung Galaxy Book wordmark proportion)
-  const tracking = 28;
-  const chars = Array.from(text);
-  const widths = chars.map((ch) => ctx.measureText(ch).width);
-  const totalW = widths.reduce((sum, w) => sum + w, 0) + tracking * (chars.length - 1);
-  const startX = (c.width - totalW) * 0.5;
-  const centerY = c.height * 0.52;
-
-  const drawTracked = (offsetX, offsetY, fillStyle) => {
-    ctx.fillStyle = fillStyle;
-    let x = startX + offsetX;
-    for (let i = 0; i < chars.length; i++) {
-      ctx.fillText(chars[i], x + widths[i] * 0.5, centerY + offsetY);
-      x += widths[i] + tracking;
-    }
-  };
-
-  // Subtle laser-etched micro recess shadow (top-left) & specular chamfer highlight (bottom-right)
-  drawTracked(-1.5, -1.8, 'rgba(18, 24, 34, 0.52)');
-  drawTracked(1.5, 1.8, 'rgba(255, 255, 255, 0.58)');
-
-  // Brushed smoked-silver chrome fill for crisp studio contrast on anodized silver aluminum lid
-  const chromeGrad = ctx.createLinearGradient(0, centerY - 60, 0, centerY + 60);
-  chromeGrad.addColorStop(0.00, '#8d97a8');
-  chromeGrad.addColorStop(0.35, '#5a6372');
-  chromeGrad.addColorStop(0.55, '#4c5564');
-  chromeGrad.addColorStop(0.85, '#7c8697');
-  chromeGrad.addColorStop(1.00, '#a8b3c4');
-  drawTracked(0, 0, chromeGrad);
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.flipY = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.generateMipmaps = true;
-  tex.anisotropy = maxAniso;
-  return tex;
-}
-
 gltfLoader.load(
   '/laptop.glb',
   (gltf) => {
     const model = gltf.scene;
     model.updateMatrixWorld(true);
 
-    // 1) Traverse Modern Slim Laptop hierarchy: bind display screen UV/texture & tune studio PBR materials
-    model.traverse((obj) => {
-      if (!obj.isMesh) return;
-
-      const mat = obj.material;
-      const matName = mat && mat.name ? mat.name : '';
-
-      // Identify dedicated display screen quad ('Screen_Screen_0' / material 'Screen')
-      if (obj.name === 'Screen_Screen_0' || matName === 'Screen') {
-        screenMesh = obj;
-        obj.castShadow = false;
-        obj.receiveShadow = false;
-
-        // Recompute exact planar normalized UVs (0..1, 0..1) from local (X, Y) bounds
-        // (Original glTF UVs were cropped to u=[0.097..0.761], which would distort the portal ring)
-        obj.geometry.computeBoundingBox();
-        const bb = obj.geometry.boundingBox;
-        if (bb) {
-          const pos = obj.geometry.attributes.position;
-          const uvs = new Float32Array(pos.count * 2);
-          const spanX = Math.max(1e-6, bb.max.x - bb.min.x);
-          const spanY = Math.max(1e-6, bb.max.y - bb.min.y);
-          for (let i = 0; i < pos.count; i++) {
-            uvs[i * 2] = (pos.getX(i) - bb.min.x) / spanX;
-            uvs[i * 2 + 1] = (pos.getY(i) - bb.min.y) / spanY;
-          }
-          obj.geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-          obj.geometry.attributes.uv.needsUpdate = true;
-          bb.getCenter(screenLocalCenter);
-        }
-
-        // Nudge slightly forward along local +Z (still recessed inside 0.0000 bezel lip) to prevent z-fighting
-        obj.position.z += 0.00025;
-        obj.material = new THREE.MeshBasicMaterial({
-          map: screenTexture,
-          color: 0x242428,
-          toneMapped: false,
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -1
-        });
-        return;
-      }
-
-      obj.castShadow = true;
-      obj.receiveShadow = true;
-
-      if (!mat) return;
-
-      if (matName === 'Base') {
-        // Sleek brushed metallic silver aluminum unibody (Galaxy Book Pro studio finish)
-        mat.color.setHex(0xcfd5df);
-        mat.metalness = 0.84;
-        mat.roughness = 0.24;
-        mat.envMapIntensity = 1.15;
-        mat.needsUpdate = true;
-      } else if (matName === 'Screen_Shiny_Border') {
-        // Diamond-cut CNC metallic chamfer around lid perimeter
-        mat.color.setHex(0xe2e7ef);
-        mat.metalness = 0.90;
-        mat.roughness = 0.20;
-        mat.envMapIntensity = 1.25;
-        mat.needsUpdate = true;
-      } else if (matName === 'Touchpad') {
-        // Subtle satin glass touchpad with clean contrast against aluminum palmrest
-        mat.color.setHex(0x3a404a);
-        mat.metalness = 0.24;
-        mat.roughness = 0.26;
-        mat.envMapIntensity = 0.90;
-        mat.needsUpdate = true;
-      } else if (matName === 'Screen_Frame') {
-        // Glossy deep obsidian display bezel
-        mat.color.setHex(0x0c0e13);
-        mat.metalness = 0.14;
-        mat.roughness = 0.12;
-        mat.envMapIntensity = 0.95;
-        mat.needsUpdate = true;
-      } else if (matName === 'Keyboard') {
-        // Matte sculpted 3D keycaps preserving original legend alpha texture
-        mat.metalness = 0.12;
-        mat.roughness = 0.48;
-        mat.envMapIntensity = 0.65;
-        mat.needsUpdate = true;
-      } else if (matName === 'Lights') {
-        // Subtle cool-white studio backlit keyboard underglow
-        if (mat.emissive) {
-          mat.emissive.setHex(0xdce8ff);
-          mat.emissiveIntensity = 0.55;
-        }
-        mat.needsUpdate = true;
-      } else if (mat.envMapIntensity !== undefined) {
-        mat.envMapIntensity = 0.88;
+    const baseNode = model.getObjectByName('body');
+    const panel = model.getObjectByName('screen');
+    screenMesh = model.getObjectByName('screen_Laptop_screen_MAT_0');
+    model.traverse(obj => {
+      if (obj.isMesh) {
+        obj.castShadow = obj !== screenMesh;
+        obj.receiveShadow = obj !== screenMesh;
       }
     });
 
-    // 2) Bind native mechanical hinge node ('Screen Frame' pivot sits at exact hinge line)
-    //    and attach precision metallic 'SAMSUNG' engraving flush on the outer closed lid center
-    const screenFrameNode = model.getObjectByName('Screen Frame');
-    if (screenFrameNode) {
-      const lidLogoGeo = new THREE.PlaneGeometry(0.128, 0.032);
-      const lidLogoMat = new THREE.MeshStandardMaterial({
-        map: createSamsungLidLogoTexture(renderer.capabilities.getMaxAnisotropy()),
-        color: 0xdbe3f0,
-        metalness: 0.92,
-        roughness: 0.18,
-        envMapIntensity: 1.55,
-        transparent: true,
-        alphaTest: 0.02,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2
-      });
-      const lidLogoMesh = new THREE.Mesh(lidLogoGeo, lidLogoMat);
-      lidLogoMesh.name = 'SamsungLidEngraving';
-      // Outer aluminum lid surface sits at Z = -0.0043, X in [-0.1677..0.1677], Y in [0.0021..0.2420]
-      lidLogoMesh.position.set(0, 0.1220, -0.00455);
-      // Rotate 180 deg around X so normal points outward (-Z -> World +Y when closed)
-      // and 'SAMSUNG' reads upright left-to-right from the front during the closed 360° spin
-      lidLogoMesh.rotation.set(Math.PI, 0, 0);
-      lidLogoMesh.castShadow = false;
-      lidLogoMesh.receiveShadow = false;
-      screenFrameNode.add(lidLogoMesh);
+    // The lid geometry shares the chassis origin. Pivot at the rear hinge in chassis units.
+    lidPivot = new THREE.Group();
+    lidPivot.name = 'LaptopHinge';
+    lidPivot.position.set(0, 1.75, -11.65);
+    panel.parent.add(lidPivot);
+    lidPivot.attach(panel);
 
-      lidPivot = screenFrameNode;
-      // Preserve authored open angle (~77.83 deg local -> ~102.2 deg open) and start flat closed
-      if (Number.isFinite(lidPivot.rotation.x) && lidPivot.rotation.x > 0.5 && lidPivot.rotation.x < 1.55) {
-        LID_OPEN_X = lidPivot.rotation.x;
-      }
-      lidPivot.rotation.x = LID_CLOSED_X;
+    const displayBounds = new THREE.Box3().setFromObject(screenMesh);
+    const displaySize = displayBounds.getSize(new THREE.Vector3());
+    screenAspectComp = (portalWidth / portalHeight) / (displaySize.x / displaySize.y);
+    const geometry = screenMesh.geometry;
+    geometry.computeBoundingBox();
+    const bounds = geometry.boundingBox;
+    bounds.getCenter(screenLocalCenter);
+    const size = bounds.getSize(new THREE.Vector3());
+    const positions = geometry.attributes.position;
+    const uv = new Float32Array(positions.count * 2);
+    for (let i = 0; i < positions.count; i++) {
+      uv[2 * i] = (positions.getX(i) - bounds.min.x) / size.x;
+      uv[2 * i + 1] = (positions.getY(i) - bounds.min.y) / size.y;
     }
+    geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    screenMesh.material = new THREE.MeshBasicMaterial({ map: screenTexture, toneMapped: false });
+    lidPivot.rotation.x = LID_CLOSED_X;
 
-    // 3) Measure base chassis ('Modern Slim Laptop_Base_0') to normalize scale & center cleanly on y=0
-    // Note: Modern Slim Laptop already faces +Z toward camera (hinge at -Z, touchpad at +Z)
-    const baseNode = model.getObjectByName('Modern Slim Laptop_Base_0') || model;
-    model.updateMatrixWorld(true);
     const baseBox = new THREE.Box3().setFromObject(baseNode);
     const baseSize = new THREE.Vector3();
     const baseCenter = new THREE.Vector3();
@@ -989,8 +831,8 @@ gltfLoader.load(
       -baseCenter.z * modelScale
     );
 
-    scaledScreenBaseW = LAPTOP_SCREEN_LOCAL_W * modelScale;
-    scaledScreenBaseH = LAPTOP_SCREEN_LOCAL_H * modelScale;
+    scaledScreenBaseW = displaySize.x * modelScale;
+    scaledScreenBaseH = displaySize.y * modelScale;
 
     macbookGroup.add(model);
     macbookGroup.updateMatrixWorld(true);
@@ -1293,7 +1135,6 @@ replayBtn.addEventListener('click', startSequence);
 
 function easeOutCubic(x) { return 1 - Math.pow(1 - x, 3); }
 function easeOutQuart(x) { return 1 - Math.pow(1 - x, 4); }
-function easeOutQuint(x) { return 1 - Math.pow(1 - x, 5); }
 function easeInOutCubic(x) { return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; }
 function clamp01(x) { return Math.max(0, Math.min(1, x)); }
 function lerp(a, b, t) { return a + (b - a) * t; }
@@ -1399,7 +1240,7 @@ function animate(now) {
 
   if (introState === 'preloader') {
     const pElapsed = (now - preloaderStartTime) / 1000;
-    const assetsDone = (modelReady && hdriReady) || pElapsed >= 6.0;
+    const assetsDone = modelReady && (hdriReady || pElapsed >= 6.0);
     const rawProg = clamp01(pElapsed / (PRELOADER_MIN_SEC * 0.92));
     const loadProg = assetsDone ? rawProg : Math.min(0.90, rawProg);
     hexProgress.style.strokeDashoffset = String(HEX_LEN * (1 - easeInOutCubic(loadProg)));
@@ -1435,12 +1276,7 @@ function animate(now) {
   smoothMouseEnergy = lerp(smoothMouseEnergy, targetMouseEnergy, 0.10);
   currentHeroP = lerp(currentHeroP, targetHeroP, 0.12);
 
-  // Samsung Unpacked–style 360° cinematic spin + lid unfold intro (~2.25s, independent of scroll):
-  // 0.00s -> 1.35s: Closed laptop rises (scale 0.82 -> 1.0) & executes sleek 360° Y-axis spin
-  //                 with dynamic X/Z tilt showcasing the gleaming SAMSUNG metallic lid engraving
-  // 0.85s -> 2.15s: Spin glides into front center while lid unfolds smoothly to full open,
-  //                 AI × EHS portal screen powers on (0 -> 1), and hero headline fades in
-  const INTRO_TOTAL_SEC = 2.25;
+  const INTRO_TOTAL_SEC = 4.8;
   let introElapsed = 0;
   if (introState === 'entering') {
     introElapsed = (now - introStartTime) / 1000;
@@ -1449,14 +1285,14 @@ function animate(now) {
     introElapsed = INTRO_TOTAL_SEC;
   }
 
-  const spinP = clamp01(introElapsed / 1.35);
-  const spinEase = easeOutQuint(spinP);
+  const spinP = clamp01((introElapsed - 0.35) / 4.1);
+  const spinEase = spinP * spinP * (3 - 2 * spinP);
   const scaleEase = easeOutQuart(spinP);
-  const lidShowcaseHold = 1 - easeOutQuart(clamp01((introElapsed - 0.55) / 1.05));
-  const autoOpenP = easeInOutCubic(clamp01((introElapsed - 0.85) / 1.30));
-  const screenPowerP = easeOutCubic(clamp01((introElapsed - 0.90) / 0.80));
-  const screenPortalFadeP = easeOutCubic(clamp01((introElapsed - 0.95) / 1.05));
-  const parallaxReadyT = easeOutCubic(clamp01((introElapsed - 1.35) / 0.80));
+  const lidShowcaseHold = 1 - easeOutQuart(clamp01((introElapsed - 0.8) / 3.4));
+  const autoOpenP = easeInOutCubic(clamp01((introElapsed - 0.85) / 3.75));
+  const screenPowerP = easeOutCubic(clamp01((introElapsed - 1.75) / 1.6));
+  const screenPortalFadeP = easeOutCubic(clamp01((introElapsed - 1.8) / 1.8));
+  const parallaxReadyT = easeOutCubic(clamp01((introElapsed - 3.8) / 1.0));
 
   // Scroll choreography:
   // 0.04 -> 0.22: Particle wave rapidly fades to 0 & visible=false (zero dots bleed onto screen!)
@@ -1488,7 +1324,6 @@ function animate(now) {
     screenTexture.needsUpdate = true;
   }
 
-  // Lid stays closed during the 360° spin, unfolds smoothly (0.85s -> 2.15s), and levels to 90° on zoom-in
   if (lidPivot) {
     const targetOpenX = lerp(LID_OPEN_X, LID_ZOOM_VERTICAL_X, zoomP);
     lidPivot.rotation.x = lerp(LID_CLOSED_X, targetOpenX, autoOpenP);
