@@ -777,7 +777,7 @@ const gltfLoader = new GLTFLoader();
 gltfLoader.setDRACOLoader(dracoLoader);
 
 gltfLoader.load(
-  '/laptop.glb',
+  '/laptop.glb?v=samsung',
   (gltf) => {
     const model = gltf.scene;
     model.updateMatrixWorld(true);
